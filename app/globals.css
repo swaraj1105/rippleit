@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   Ripple design tokens (GhostDrop). Utilities generated:
+   bg-ripple-mint, text-ripple-ink, bg-ripple-coral, font-display,
+   rounded-pill, rounded-cell, ...
+   ------------------------------------------------------------------ */
+@theme {
+  /* Colour */
+  --color-ripple-mint: #daf0ee;      /* page background */
+  --color-ripple-mint-deep: #b8dcd8; /* tracks, image wells, ring fills */
+  --color-ripple-mint-soft: #eaf7f5; /* input / cell fill */
+  --color-ripple-teal: #0e7c7b;      /* primary shapes, active states */
+  --color-ripple-coral: #ff6b57;     /* primary buttons, orbiting dot */
+  --color-ripple-ink: #0a2b2a;       /* text (also text on coral) */
+
+  /* Type: display = wide geometric heavy, body = clean sans */
+  --font-display: var(--font-syne), "Arial Black", system-ui, sans-serif;
+  --font-body: var(--font-figtree), system-ui, sans-serif;
+  --font-sans: var(--font-body);
+
+  /* Radii: no sharp corners */
+  --radius-pill: 9999px;
+  --radius-cell: 9999px;   /* round digit cells */
+  --radius-field: 1.5rem;  /* text areas, inputs, preview wells */
+  --radius-panel: 2rem;    /* banners, cards */
+
+  /* Spacing steps used by the redesign (on top of Tailwind's scale) */
+  --spacing-ripple-gutter: 1.5rem;   /* mobile page padding */
+  --spacing-ripple-stack: 2rem;      /* gap between blocks */
+  --spacing-ripple-control: 3.5rem;  /* pill button / cell height */
+}
+
+:root {
+  --ripple-focus: var(--color-ripple-ink);
+  --ripple-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Keyboard focus: a visible ink ring with a mint gap, safe on mint, teal and coral */
+.ripple-focus:focus-visible,
+.ripple-scope :focus-visible {
+  outline: 3px solid var(--color-ripple-ink);
+  outline-offset: 3px;
+  border-radius: inherit;
+}
+
+/* ------------------------------------------------------------------
+   <Ripples /> motion. State lives in data-state on .ripples.
+   idle       static rings, dot parked
+   waiting    waves expand outward and fade, dot orbits slowly
+   connected  rings settle in, dot parked
+   closed     everything stops, rings fade
+   ------------------------------------------------------------------ */
+.ripples__orbit,
+.ripples__wave {
+  transform-origin: 50px 50px;
+}
+.ripples__rings {
+  transform-origin: 50px 50px;
+  transition: transform 0.9s var(--ripple-ease), opacity 0.9s var(--ripple-ease);
+}
+.ripples__wave {
+  opacity: 0;
+}
+
+.ripples[data-state="waiting"] .ripples__orbit {
+  animation: ripples-orbit 16s linear infinite;
+}
+.ripples[data-state="waiting"] .ripples__wave {
+  animation: ripples-wave 4.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.ripples[data-state="waiting"] .ripples__wave:nth-child(2) { animation-delay: 1.6s; }
+.ripples[data-state="waiting"] .ripples__wave:nth-child(3) { animation-delay: 3.2s; }
+
+.ripples[data-state="connected"] .ripples__rings { transform: scale(0.94); }
+
+.ripples[data-state="closed"] .ripples__rings { opacity: 0.45; transform: scale(1.04); }
+.ripples[data-state="closed"] .ripples__dot { opacity: 0; transition: opacity 0.6s; }
+
+@keyframes ripples-orbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes ripples-wave {
+  0%   { transform: scale(0.52); opacity: 0.55; }
+  100% { transform: scale(1.3);  opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ripples__orbit,
+  .ripples__wave {
+    animation: none !important;
+  }
+  .ripples__wave { display: none; }
+  .ripples__rings { transition: none; }
+}
+
+@layer base {
+  body {
+    background: var(--color-ripple-mint);
+    color: var(--color-ripple-ink);
+  }
+}
