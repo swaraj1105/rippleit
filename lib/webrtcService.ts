@@ -63,7 +63,7 @@ async function fetchRtcConfig(): Promise<RTCConfiguration> {
 
     if (res.status === 202) {
       const { retryAfterSeconds } = await res.json().catch(() => ({ retryAfterSeconds: 60 }));
-      console.info(`GhostDrop: relay is still being activated, retrying in ~${retryAfterSeconds}s. Using direct connection only for now.`);
+      console.info(`RippleIt: relay is still being activated, retrying in ~${retryAfterSeconds}s. Using direct connection only for now.`);
       scheduleRetry(typeof retryAfterSeconds === "number" ? retryAfterSeconds : 60);
       return stunOnlyConfig();
     }
@@ -84,7 +84,7 @@ async function fetchRtcConfig(): Promise<RTCConfiguration> {
     return config;
   } catch (e) {
     console.warn(
-      "GhostDrop: could not get TURN credentials (" + (e instanceof Error ? e.message : e) + "). " +
+      "RippleIt: could not get TURN credentials (" + (e instanceof Error ? e.message : e) + "). " +
       "Connections between devices on different networks will probably fail."
     );
     return stunOnlyConfig();
@@ -134,7 +134,7 @@ export type TransferProgress = {
 // that fall back to memory, where pieces are kept as Blobs (browsers can park
 // those on disk too) rather than as JS buffers.
 const RX_FLUSH_BYTES = 1 * 1024 * 1024;
-const RX_DIR = "ghostdrop-incoming";
+const RX_DIR = "rippleit-incoming";
 const PROGRESS_EVERY_MS = 100;
 
 type Incoming = {

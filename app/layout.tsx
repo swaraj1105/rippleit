@@ -10,7 +10,7 @@ const syne = Syne({ subsets: ["latin"], weight: ["700", "800"], variable: "--fon
 const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree", display: "swap" })
 
 export const metadata: Metadata = {
-  title: "GhostDrop | Leave No Trace",
+  title: "RippleIt | Leave No Trace",
   description: "Zero-knowledge, peer-to-peer file transfer. No accounts, no logs, no trace.",
   generator: "v0.app",
 }

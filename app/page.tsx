@@ -4,7 +4,7 @@ import { Ripples } from "@/components/Ripples"
 import { RippleMark } from "@/components/RippleMark"
 
 // ============================================================
-// GHOSTDROP LANDING PAGE (Ripple design)
+// RIPPLEIT LANDING PAGE (Ripple design)
 // Links go to the same dashboard routes as before.
 // ============================================================
 
@@ -30,9 +30,9 @@ export default function LandingPage() {
       </a>
 
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 pt-6 min-[400px]:px-6 md:pt-8">
-        <Link href="/" className="flex min-w-0 items-center gap-2.5 rounded-pill min-[400px]:gap-3" aria-label="GhostDrop home">
+        <Link href="/" className="flex min-w-0 items-center gap-2.5 rounded-pill min-[400px]:gap-3" aria-label="RippleIt home">
           <RippleMark className="h-9 w-9 shrink-0 min-[400px]:h-10 min-[400px]:w-10 md:h-12 md:w-12" />
-          <span className="hidden font-display text-base font-extrabold min-[360px]:inline min-[360px]:text-lg min-[400px]:text-xl md:text-2xl">GhostDrop</span>
+          <span className="hidden font-display text-base font-extrabold min-[360px]:inline min-[360px]:text-lg min-[400px]:text-xl md:text-2xl">RippleIt</span>
         </Link>
         <Link href={APP} className={`${pill} h-11 shrink-0 bg-ripple-coral px-4 text-sm min-[360px]:px-5 hover:brightness-95 md:h-12 md:px-6 md:text-base`}>
           Open<span className="hidden min-[400px]:inline">&nbsp;the</span>&nbsp;app
@@ -113,7 +113,7 @@ export default function LandingPage() {
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 pb-10 text-sm">
         <p>Files travel straight between the two devices.</p>
         <a
-          href="https://github.com/swaraj1105/ghost-drop"
+          href="https://github.com/swaraj1105/rippleit"
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-2 rounded-pill py-2 font-bold underline-offset-4 hover:underline"

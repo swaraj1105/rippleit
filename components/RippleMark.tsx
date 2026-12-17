@@ -1,4 +1,4 @@
-/** Small GhostDrop mark: a teal dot inside two thin rings, with a coral speck. Decorative. */
+/** Small RippleIt mark: a teal dot inside two thin rings, with a coral speck. Decorative. */
 export function RippleMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden="true" focusable="false">

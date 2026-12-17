@@ -116,7 +116,7 @@ export function ReceiverCode({ code, onCodeChange, onSubmit, onScan, onClose, li
         </p>
       </form>
 
-      <p className="relative mt-auto pt-10 text-base">Files go straight to this device. GhostDrop never sees them.</p>
+      <p className="relative mt-auto pt-10 text-base">Files go straight to this device. RippleIt never sees them.</p>
     </section>
   )
 }

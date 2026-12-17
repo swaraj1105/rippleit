@@ -24,7 +24,7 @@ import {
 const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()_+[]{}|;:,.<>?";
 
 // --- ROOM LIFETIME RULES ---
-const ACTIVE_ROOM_KEY = "ghostdrop_active_room";
+const ACTIVE_ROOM_KEY = "rippleit_active_room";
 const rememberRoom = (id: string) => {
   try { sessionStorage.setItem(ACTIVE_ROOM_KEY, id); } catch {}
 };
@@ -482,7 +482,7 @@ function GhostContent() {
                             if (navigator.canShare && navigator.canShare({ files: [file] })) {
                                 await navigator.share({
                                     files: [file],
-                                    title: "GhostDrop Access Code",
+                                    title: "RippleIt Access Code",
                                     text: `Scan this QR to connect to my device. Code: ${roomId}`
                                 });
                                 return;
@@ -503,7 +503,7 @@ function GhostContent() {
 
   const shareTextFallback = async () => {
       if (navigator.share) {
-          await navigator.share({ title: "GhostDrop Access Code", text: roomId });
+          await navigator.share({ title: "RippleIt Access Code", text: roomId });
       } else {
           copyToClipboard();
       }
@@ -650,13 +650,13 @@ function GhostContent() {
       {showAboutModal && (
         <RippleDialog labelledBy="about-heading" onClose={() => setShowAboutModal(false)} className="max-w-lg">
           <div className="mb-4 flex items-center justify-between gap-4">
-            <h2 id="about-heading" className="font-display text-2xl font-extrabold">About GhostDrop</h2>
+            <h2 id="about-heading" className="font-display text-2xl font-extrabold">About RippleIt</h2>
             <button onClick={() => setShowAboutModal(false)} aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-pill hover:bg-ripple-mint-deep/60">
               <X size={20} aria-hidden="true" />
             </button>
           </div>
           <p className="mb-6 text-base leading-relaxed">
-            GhostDrop is a direct device-to-device file sharing tool. Your files travel directly between devices, and nothing is ever stored on any servers.
+            RippleIt is a direct device-to-device file sharing tool. Your files travel directly between devices, and nothing is ever stored on any servers.
           </p>
           <div className="space-y-6">
             <div>
@@ -745,10 +745,10 @@ function GhostContent() {
 
         {/* --- NAVBAR --- */}
         <nav className="flex items-center justify-between gap-3">
-          <Link href="/" aria-label="GhostDrop home" className="flex min-w-0 items-center gap-3 rounded-pill">
+          <Link href="/" aria-label="RippleIt home" className="flex min-w-0 items-center gap-3 rounded-pill">
             <RippleMark className="h-10 w-10 shrink-0 md:h-12 md:w-12" />
             <div className="min-w-0">
-              <h1 className="font-display text-lg font-extrabold leading-tight min-[400px]:text-xl">GhostDrop</h1>
+              <h1 className="font-display text-lg font-extrabold leading-tight min-[400px]:text-xl">RippleIt</h1>
               <p className="text-sm">Dashboard</p>
             </div>
           </Link>

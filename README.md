@@ -1,12 +1,13 @@
 <div align="center">
 
 ```
- ██████╗ ██╗  ██╗ ██████╗ ███████╗████████╗██████╗ ██████╗  ██████╗ ██████╗
-██╔════╝ ██║  ██║██╔═══██╗██╔════╝╚══██╔══╝██╔══██╗██╔══██╗██╔═══██╗██╔══██╗
-██║  ███╗███████║██║   ██║███████╗   ██║   ██║  ██║██████╔╝██║   ██║██████╔╝
-██║   ██║██╔══██║██║   ██║╚════██║   ██║   ██║  ██║██╔══██╗██║   ██║██╔═══╝
-╚██████╔╝██║  ██║╚██████╔╝███████║   ██║   ██████╔╝██║  ██║╚██████╔╝██║
- ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚══════╝   ╚═╝   ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚═╝
+██████╗ ██╗██████╗ ██████╗ ██╗     ███████╗██╗████████╗
+██╔══██╗██║██╔══██╗██╔══██╗██║     ██╔════╝██║╚══██╔══╝
+██████╔╝██║██████╔╝██████╔╝██║     █████╗  ██║   ██║   
+██╔══██╗██║██╔═══╝ ██╔═══╝ ██║     ██╔══╝  ██║   ██║   
+██║  ██║██║██║     ██║     ███████╗███████╗██║   ██║   
+╚═╝  ╚═╝╚═╝╚═╝     ╚═╝     ╚══════╝╚══════╝╚═╝   ╚═╝   
+                                                       
 ```
 
 ### Send files straight from one device to another. No account. No sign-up.
@@ -22,16 +23,16 @@
 
 ---
 
-## What is GhostDrop?
+## What is RippleIt?
 
-GhostDrop is a small web app for sending files from one device to another, for example from your phone to your laptop.
+RippleIt is a small web app for sending files from one device to another, for example from your phone to your laptop.
 
 - **No account.** There is no sign-up, email or password. Open the page and use it.
 - **Direct transfer.** Files go straight from one browser to the other. They are not uploaded to a server or stored in the cloud.
 - **Protected in transit.** The connection between the two devices is encrypted.
 - **Simple pairing.** The sender gets a 6-digit code and a QR code. The receiver types the code or scans the QR.
 
-GhostDrop also has a second tab, **Hide Secret Message**, for hiding a short text message inside a picture and reading it back later.
+RippleIt also has a second tab, **Hide Secret Message**, for hiding a short text message inside a picture and reading it back later.
 
 ```
  [ SENDER ] ── 6-digit code / QR code ──► [ RECEIVER ]
@@ -73,7 +74,7 @@ Both devices need to be online at the same time and keep the page open until the
 - **Progress bars.** Both devices see a progress bar with the percentage and the size sent or received.
 - **Screen stays awake.** While a file is moving, the page asks the device not to go to sleep, which would drop the connection. This works on browsers that support it.
 - **Self-closing sessions.** A session ends when either person taps **Close Connection**, refreshes the page, or presses Back. The other device is told. If a device simply disappears, for example the browser is closed, the other one waits 60 seconds and then closes the session. Switching to another app for a while does not end it.
-- **Nothing is kept.** Received files live only on the receiving device until they are saved. When the session closes, GhostDrop removes the temporary copies it made on that device.
+- **Nothing is kept.** Received files live only on the receiving device until they are saved. When the session closes, RippleIt removes the temporary copies it made on that device.
 
 ### Hide Secret Message
 
@@ -133,8 +134,8 @@ When you create a picture with AI, a server route (`/api/generate-image`) asks P
 
 ```bash
 # 1. Get the code
-git clone https://github.com/swaraj1105/ghost-drop.git
-cd ghost-drop
+git clone https://github.com/swaraj1105/rippleit.git
+cd rippleit
 
 # 2. Install dependencies
 npm install
@@ -166,7 +167,7 @@ Open [http://localhost:3000](http://localhost:3000).
         ".read": "auth != null && $roomId.matches(/^[0-9]{6}$/)",
         ".write": "auth != null && $roomId.matches(/^[0-9]{6}$/)",
 
-        // Only the data GhostDrop actually uses, with a size limit
+        // Only the data RippleIt actually uses, with a size limit
         "offer": {
           ".validate": "newData.hasChildren(['sdp','type']) && newData.child('sdp').isString() && newData.child('sdp').val().length < 50000"
         },
@@ -199,7 +200,7 @@ Two devices on the same Wi-Fi can usually connect directly. Two devices on **dif
 
 Data sent through the relay stays encrypted between the two browsers. Metered's free plan includes 0.5 GB of relay traffic per month. Relay traffic is only used when a direct connection is not possible. Check your usage in the Metered dashboard.
 
-If the credential request fails, GhostDrop falls back to STUN only: devices on the same network still connect, but devices on different networks probably will not.
+If the credential request fails, RippleIt falls back to STUN only: devices on the same network still connect, but devices on different networks probably will not.
 
 To check that it works, open the browser console on one device and start a transfer. `ICE candidate found: relay` means the TURN server is working. A line like `ICE server problem: ... 701` means a server could not be reached, and `401` means the credentials are wrong.
 
@@ -251,7 +252,7 @@ TURN_PASSWORD=your_metered_turn_password
 
 ## Privacy and security notes
 
-Read these before trusting GhostDrop with anything sensitive.
+Read these before trusting RippleIt with anything sensitive.
 
 - **Files are encrypted in transit and never stored on a server.** WebRTC data channels are encrypted between the two browsers. If a TURN relay is used, it only forwards the encrypted traffic.
 - **The connection set-up is visible to Firebase.** The room code and the technical connection details, including network addresses, are held in Firebase while a room is open and deleted when it closes. Rooms left behind without a clean disconnect are cleared out lazily: a room nobody joined counts as abandoned after 1 hour and a joined one after 12 hours, and it is removed the next time its code is picked or someone tries to join it. There is no scheduled sweep.
