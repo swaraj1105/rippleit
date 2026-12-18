@@ -111,6 +111,8 @@ function GhostContent() {
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<"GHOST_DROP" | "STEGANOGRAPHY">("GHOST_DROP");
   const [transferMode, setTransferMode] = useState<"IDLE" | "SEND" | "RECEIVE">("IDLE");
+  // How files travel: straight to the other device (Direct) or kept for a short time for download (Stash)
+  const [shareMode, setShareMode] = useState<"DIRECT" | "STASH">("DIRECT");
   const [showAboutModal, setShowAboutModal] = useState(false);
 
   // --- WEBRTC STATE ---
@@ -784,7 +786,34 @@ function GhostContent() {
           {activeTab === "GHOST_DROP" && (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
               {transferMode === "IDLE" && (
-                <div className="mx-auto grid max-w-3xl gap-5 md:grid-cols-2">
+                <div className="mx-auto max-w-3xl space-y-5">
+                <div role="radiogroup" aria-label="How should the files travel?" className="mx-auto grid max-w-md grid-cols-2 gap-3">
+                  {([["DIRECT", "Direct"], ["STASH", "Stash"]] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      role="radio"
+                      aria-checked={shareMode === value}
+                      onClick={() => setShareMode(value)}
+                      className={`inline-flex h-11 items-center justify-center rounded-pill px-3 text-sm font-bold transition-colors ${
+                        shareMode === value ? "bg-ripple-coral text-white" : "border-2 border-ripple-teal hover:bg-ripple-mint-deep/60"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-center text-base">
+                  {shareMode === "DIRECT"
+                    ? "Straight to the other device. Nothing is stored anywhere."
+                    : "Kept for up to 15 minutes so several people can download. Encrypted before it leaves your device."}
+                </p>
+                {shareMode === "STASH" ? (
+                  <div className="rounded-panel border-2 border-dashed border-ripple-teal bg-ripple-mint-soft p-7 text-center">
+                    <span className="block font-display text-2xl font-extrabold">Stash is on its way</span>
+                    <span className="mt-2 block text-base">For now, use Direct to share files.</span>
+                  </div>
+                ) : (
+                <div className="grid gap-5 md:grid-cols-2">
                   {([
                     { title: "Send Files", text: "Send files directly to another device.", icon: Radio, onClick: startBroadcast },
                     { title: "Receive Files", text: "Enter a code to receive files.", icon: Signal, onClick: () => { setRoomId(""); setTransferMode("RECEIVE"); } },
@@ -801,6 +830,8 @@ function GhostContent() {
                       <span className="mt-2 block text-base">{text}</span>
                     </button>
                   ))}
+                </div>
+                )}
                 </div>
               )}
 
