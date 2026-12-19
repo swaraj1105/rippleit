@@ -5,18 +5,18 @@ import { RippleMark } from "@/components/RippleMark"
 
 // ============================================================
 // RIPPLEIT LANDING PAGE (Ripple design)
-// Links go to the same dashboard routes as before.
 // ============================================================
 
-const APP = "/dashboard/ghost"
+const APP = "/dashboard"
+const GHOSTDROP_URL = "https://ghost-drops.vercel.app/"
 
 const pill =
   "inline-flex h-14 items-center justify-center whitespace-nowrap rounded-pill px-7 font-body text-base font-bold text-ripple-ink transition-colors"
 
 const steps = [
-  { title: "Pick your files", text: "A room opens and the ripples start." },
-  { title: "Share the code", text: "Say it out loud, or let them scan." },
-  { title: "They connect", text: "Files travel directly. When you leave, the ripples stop." },
+  { title: "Open a room", text: "Pick how long it lasts, up to 15 minutes." },
+  { title: "Share the link", text: "Anyone with it can join and add files." },
+  { title: "Everyone downloads", text: "When the timer ends, every file is deleted." },
 ]
 
 export default function LandingPage() {
@@ -47,26 +47,23 @@ export default function LandingPage() {
               Send it. Let it ripple out.
             </h1>
             <p className="mt-6 max-w-md text-lg leading-relaxed md:text-xl">
-              Share files from your device to theirs with a six-digit code. Nothing is uploaded, nothing is stored, no sign-up.
+              Open a room, share a link, and everyone in it can add and download files. Encrypted in your browser, deleted when the timer ends, no sign-up.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href={`${APP}?action=broadcast`} className={`${pill} bg-ripple-coral hover:brightness-95`}>
-                Send files
-              </Link>
-              <Link href={`${APP}?action=receive`} className={`${pill} border-2 border-ripple-teal hover:bg-ripple-mint-deep/60`}>
-                I have a code
+              <Link href={APP} className={`${pill} bg-ripple-coral hover:brightness-95`}>
+                Open a room
               </Link>
             </div>
           </div>
 
-          {/* Example code: decorative, so screen readers skip it */}
+          {/* Example countdown: decorative, so screen readers skip it */}
           <div aria-hidden="true" className="mx-auto w-full max-w-sm p-[7%] md:max-w-md">
             <div className="[container-type:inline-size]">
               <Ripples state="waiting">
                 <span className="font-display text-[10.5cqw] font-extrabold leading-[1.1]">
-                  482
+                  15:00
                   <br />
-                  917
+                  left
                 </span>
               </Ripples>
             </div>
@@ -96,22 +93,24 @@ export default function LandingPage() {
           </ol>
         </section>
 
-        {/* Secret message banner */}
+        {/* Direct transfer banner */}
         <section className="flex flex-col gap-5 rounded-panel border-2 border-ripple-teal px-6 py-6 md:flex-row md:items-center md:justify-between md:px-8">
           <p className="max-w-xl text-base leading-relaxed md:text-lg">
-            <strong className="font-bold">Need to pass a secret instead?</strong> Hide a short message inside an ordinary photo.
+            <strong className="font-bold">Just two devices?</strong> GhostDrop sends files straight between them. Nothing is stored.
           </p>
-          <Link
-            href={`${APP}?tab=hide`}
+          <a
+            href={GHOSTDROP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
             className={`${pill} h-12 self-start border-2 border-ripple-teal hover:bg-ripple-mint-deep/60 md:self-auto`}
           >
-            Hide a message
-          </Link>
+            Open GhostDrop
+          </a>
         </section>
       </main>
 
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 pb-10 text-sm">
-        <p>Files travel straight between the two devices.</p>
+        <p>Files are encrypted in your browser and deleted when the room ends.</p>
         <a
           href="https://github.com/swaraj1105/rippleit"
           target="_blank"
