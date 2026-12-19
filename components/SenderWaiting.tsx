@@ -2,7 +2,7 @@
 
 import { useId, useState, type RefObject } from "react"
 import QRCode from "react-qr-code"
-import { ArrowLeft, Check, Share2 } from "lucide-react"
+import { ArrowLeft, Check, Link2, Share2 } from "lucide-react"
 import { Ripples } from "@/components/Ripples"
 
 type SenderWaitingProps = {
@@ -13,9 +13,13 @@ type SenderWaitingProps = {
   /** Files already queued (usually 0 while waiting; files are picked after someone connects). */
   fileCount: number
   isCopied: boolean
+  /** True briefly after the share link was copied to the clipboard. */
+  isLinkCopied: boolean
   linkWarning?: string | null
   onCopy: () => void
   onShare: () => void
+  /** Share (or copy) a link that opens the Receive screen with this code filled in. */
+  onShareLink: () => void
   onClose: () => void
 }
 
@@ -23,7 +27,7 @@ const pill =
   "inline-flex h-14 items-center justify-center gap-2 whitespace-nowrap rounded-pill px-4 font-body text-base font-bold text-ripple-ink transition-colors disabled:cursor-not-allowed disabled:opacity-50"
 
 /** Sender "waiting for the other device" screen. Presentation only: all behaviour comes in as props. */
-export function SenderWaiting({ roomId, qrRef, fileCount, isCopied, linkWarning, onCopy, onShare, onClose }: SenderWaitingProps) {
+export function SenderWaiting({ roomId, qrRef, fileCount, isCopied, isLinkCopied, linkWarning, onCopy, onShare, onShareLink, onClose }: SenderWaitingProps) {
   const [showQr, setShowQr] = useState(false)
   const qrId = useId()
   const ready = roomId.length === 6
@@ -103,6 +107,22 @@ export function SenderWaiting({ roomId, qrRef, fileCount, isCopied, linkWarning,
           {showQr ? "Hide QR" : "Show QR"}
         </button>
       </div>
+      <button
+        type="button"
+        onClick={onShareLink}
+        disabled={!ready}
+        className={`${pill} mt-3 w-full border-2 border-ripple-teal hover:bg-ripple-mint-deep/60`}
+      >
+        {isLinkCopied ? (
+          <>
+            <Check className="h-5 w-5" aria-hidden="true" /> Link copied
+          </>
+        ) : (
+          <>
+            <Link2 className="h-5 w-5" aria-hidden="true" /> Share link
+          </>
+        )}
+      </button>
       <button
         type="button"
         onClick={onShare}
