@@ -15,6 +15,14 @@ const pill =
   "inline-flex h-14 items-center justify-center gap-2 whitespace-nowrap rounded-pill px-6 font-body text-base font-bold text-ripple-ink transition-colors disabled:cursor-not-allowed disabled:opacity-60"
 const MINUTES = [5, 10, 15] as const
 
+/** Always gives the person something to read, even when the browser's error has no message. */
+function describe(e: unknown, fallback: string): string {
+  console.error(e)
+  const err = e as { message?: string; name?: string }
+  if (err?.message) return err.message
+  return err?.name && err.name !== "Error" ? `${fallback} (${err.name})` : fallback
+}
+
 /** Dashboard: open a new room, or join one with a code. */
 export function StashHome() {
   const router = useRouter()
@@ -33,7 +41,7 @@ export function StashHome() {
       try { sessionStorage.setItem(`rippleit_code_${room.roomId}`, formatRoomCode(room.code)) } catch {}
       router.push(roomPath(room.roomId, room.keyText))
     } catch (e) {
-      setOpenError((e as Error).message)
+      setOpenError(describe(e, "Could not open the room. Try again."))
       setOpening(false)
     }
   }
@@ -46,7 +54,7 @@ export function StashHome() {
       const room = await joinByCodeFlow(api, code)
       router.push(roomPath(room.roomId, room.keyText))
     } catch (err) {
-      setJoinError((err as Error).message)
+      setJoinError(describe(err, "Could not join the room. Try again."))
       setJoining(false)
     }
   }
