@@ -1,0 +1,12 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      ".indexOn": ["expiresAt"],
+      "$roomId": {
+        ".read": "auth != null && $roomId.matches(/^[A-Za-z0-9_-]{22}$/)"
+      }
+    }
+  }
+}
