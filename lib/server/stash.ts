@@ -11,6 +11,7 @@
  * Browsers never write to the database. Every change goes through a function here.
  */
 import { CODE_LENGTH, encryptedSize, normalizeRoomCode } from "../crypto.ts"
+import { uploadPath } from "../stashFormat.ts"
 
 // --- ports -----------------------------------------------------------------
 
@@ -141,7 +142,7 @@ export async function lookupByCode(d: Deps, a: { limitKeys: string[]; code: stri
 
 // --- uploads ---------------------------------------------------------------
 
-export const uploadPath = (roomId: string, fileId: string) => `rooms/${roomId}/${fileId}`
+export { uploadPath }
 
 /** Called before an upload ticket is issued. Throws if this upload should not happen. */
 export async function authorizeUpload(d: Deps, a: { pathname: string; encSize: number }) {
