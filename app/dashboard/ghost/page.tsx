@@ -145,6 +145,7 @@ function GhostContent() {
 
   // --- UI STATE ---
   const [isCopied, setIsCopied] = useState(false);
+  const [isLinkCopied, setIsLinkCopied] = useState(false);
   const [showExitModal, setShowExitModal] = useState(false);
   const [isDecodedCopied, setIsDecodedCopied] = useState(false);
 
@@ -186,8 +187,11 @@ function GhostContent() {
     }
     // Deep links from the landing page: open the receive screen or the hide-message tab directly.
     if (action === "receive" && transferMode === "IDLE") {
-      setRoomId("");
+      // A share link (/join/123456) brings the code along so the receiver only has to tap "Pick up files".
+      const linked = searchParams.get("code") ?? "";
+      setRoomId(/^\d{6}$/.test(linked) ? linked : "");
       setTransferMode("RECEIVE");
+      if (linked) window.history.replaceState(null, "", "/dashboard/ghost");
     }
     if (searchParams.get("tab") === "hide") {
       setActiveTab("STEGANOGRAPHY");
@@ -244,6 +248,27 @@ function GhostContent() {
     navigator.clipboard.writeText(roomId);
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  // Share link: opens the Receive screen on the other device with this code filled in.
+  const shareLink = async () => {
+    if (!roomId) return;
+    const url = `${window.location.origin}/join/${roomId}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "RippleIt", text: "Join me on RippleIt to get my files.", url });
+        return;
+      }
+    } catch (err) {
+      if ((err as Error).name === "AbortError") return; // they closed the share sheet
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setIsLinkCopied(true);
+      setTimeout(() => setIsLinkCopied(false), 2000);
+    } catch {
+      setNotice({ title: "Copy this link", message: url });
+    }
   };
 
   const copyDecodedText = () => {
@@ -842,9 +867,11 @@ function GhostContent() {
                   qrRef={qrRef}
                   fileCount={fileQueue.length}
                   isCopied={isCopied}
+                  isLinkCopied={isLinkCopied}
                   linkWarning={linkWarning}
                   onCopy={copyToClipboard}
                   onShare={handleShare}
+                  onShareLink={shareLink}
                   onClose={() => handleDisconnect(false)}
                 />
               )}
