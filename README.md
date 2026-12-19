@@ -51,19 +51,18 @@ npm install
 npm run dev
 ```
 
-Create `.env.local` with the seven web-app values from Firebase (**Project settings → General → Your apps → Web**):
+Copy `.env.example` to `.env.local` and fill it in. The seven `NEXT_PUBLIC_FIREBASE_*` values come from Firebase (**Project settings → General → Your apps → Web**) and are public identifiers, not secrets. The rest are server-only secrets:
 
-```env
-NEXT_PUBLIC_FIREBASE_API_KEY=
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
-NEXT_PUBLIC_FIREBASE_DATABASE_URL=
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
-NEXT_PUBLIC_FIREBASE_APP_ID=
-```
+| Variable | Where to get it |
+| --- | --- |
+| `FIREBASE_SERVICE_ACCOUNT` | Firebase → Project settings → Service accounts → Generate new private key. Paste the whole JSON. |
+| `BLOB_READ_WRITE_TOKEN` | Vercel → your project → Storage → the Blob store (a **Public** store, connected with the read-write token option). |
+| `CRON_SECRET` | Any long random string. Vercel sends it to the daily cleanup job (`vercel.json`). |
+| `STASH_ASSUMED_RECEIVERS` | Optional. Downloads assumed per upload when counting the monthly allowance. Default 5. |
 
-These values are public identifiers, not secrets. Database rules for rooms will be added with the room feature. Never commit `.env.local`.
+Publish the rules in `database.rules.json` in the Firebase console (**Realtime Database → Rules**). Browsers can only read a room whose id they know. Every write goes through the server routes in `app/api`.
+
+Never commit `.env.local` or the service account JSON. Run the tests with `npm test`.
 
 ---
 
