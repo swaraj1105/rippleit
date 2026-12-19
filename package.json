@@ -33,4 +33,10 @@
     "tw-animate-css": "1.3.3",
     "typescript": "^5"
   }
+  ,
+"overrides": {
+  "jwks-rsa": {
+    "jose": "5.10.0"
+  }
 }
+
