@@ -6,19 +6,36 @@ import { getDatabase } from "firebase-admin/database"
 import { BlobNotFoundError, del, head, list } from "@vercel/blob"
 import { HttpError, type Db, type Deps, type Files } from "./stash.ts"
 
-function adminApp() {
-  const existing = getApps()[0]
-  if (existing) return existing
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT
-  const databaseURL = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL
-  if (!raw || !databaseURL) throw new HttpError(500, "The server is not set up yet.")
+/** Checks the server's Firebase settings. Each way they can be wrong gets its own short code, so a failure explains itself. */
+export function parseServiceAccount(raw: string | undefined, databaseURL: string | undefined): Record<string, unknown> {
+  const fail = (code: string, why: string) => {
+    console.error(`RippleIt setup problem ${code}: ${why}`)
+    return new HttpError(500, `The server is not set up yet (${code}).`)
+  }
+  if (!raw) throw fail("SA_MISSING", "FIREBASE_SERVICE_ACCOUNT is not set for this deployment. Add it in Vercel and redeploy.")
+  if (!databaseURL) throw fail("DB_URL_MISSING", "NEXT_PUBLIC_FIREBASE_DATABASE_URL is not set for this deployment.")
   let account: Record<string, unknown>
   try {
     account = JSON.parse(raw)
   } catch {
-    throw new HttpError(500, "The server is not set up yet.")
+    throw fail("SA_NOT_JSON", "FIREBASE_SERVICE_ACCOUNT is not valid JSON. Paste the whole downloaded file, nothing else.")
   }
-  return initializeApp({ credential: cert(account as Parameters<typeof cert>[0]), databaseURL })
+  if (!account || typeof account !== "object" || !account.project_id || !account.client_email || !account.private_key) {
+    throw fail("SA_INCOMPLETE", "FIREBASE_SERVICE_ACCOUNT is missing project_id, client_email or private_key.")
+  }
+  return account
+}
+
+function adminApp() {
+  const existing = getApps()[0]
+  if (existing) return existing
+  const account = parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT, process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL)
+  try {
+    return initializeApp({ credential: cert(account as Parameters<typeof cert>[0]), databaseURL: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL })
+  } catch (e) {
+    console.error("RippleIt setup problem SA_REJECTED:", (e as Error).message)
+    throw new HttpError(500, "The server is not set up yet (SA_REJECTED).")
+  }
 }
 
 function firebaseDb(): Db {
@@ -99,7 +116,10 @@ export async function respond(run: () => Promise<unknown>): Promise<Response> {
   } catch (e) {
     if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status })
     console.error(e)
-    return Response.json({ error: "Something went wrong on our side. Try again." }, { status: 500 })
+    // Firebase errors carry a short code such as "app/invalid-credential"; it is safe to show and helps find the cause.
+    const code = (e as { code?: unknown }).code
+    const hint = typeof code === "string" && /^[A-Za-z0-9/_-]{3,60}$/.test(code) ? ` (${code})` : ""
+    return Response.json({ error: `Something went wrong on our side${hint}. Try again.` }, { status: 500 })
   }
 }
 
