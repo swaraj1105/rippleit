@@ -1,5 +1,10 @@
 /** Small pure helpers shared by the Stash screens and the server. */
 
+/** How long a file can stay in a room, chosen by whoever adds it. */
+export const FILE_MINUTES = [5, 10, 15] as const
+/** A room stays open this long unless its owner ends it sooner. */
+export const ROOM_TTL_MS = 24 * 60 * 60_000
+
 export const uploadPath = (roomId: string, fileId: string) => `rooms/${roomId}/${fileId}`
 
 export function formatBytes(n: number): string {
@@ -15,6 +20,14 @@ export function formatBytes(n: number): string {
 export function formatClock(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000))
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`
+}
+
+/** A longer time left, such as "23h 41m", "12m" or "<1m". */
+export function formatLong(ms: number): string {
+  const mins = Math.max(0, Math.ceil(ms / 60_000))
+  if (mins < 1) return "<1m"
+  const h = Math.floor(mins / 60)
+  return h ? `${h}h ${String(mins % 60).padStart(2, "0")}m` : `${mins}m`
 }
 
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/

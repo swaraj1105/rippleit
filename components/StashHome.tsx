@@ -13,8 +13,6 @@ const GHOSTDROP_URL = "https://ghost-drops.vercel.app/"
 
 const pill =
   "inline-flex h-14 items-center justify-center gap-2 whitespace-nowrap rounded-pill px-6 font-body text-base font-bold text-ripple-ink transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-const MINUTES = [5, 10, 15] as const
-
 /** Always gives the person something to read, even when the browser's error has no message. */
 function describe(e: unknown, fallback: string): string {
   console.error(e)
@@ -26,7 +24,6 @@ function describe(e: unknown, fallback: string): string {
 /** Dashboard: open a new room, or join one with a code. */
 export function StashHome() {
   const router = useRouter()
-  const [minutes, setMinutes] = useState<number>(15)
   const [opening, setOpening] = useState(false)
   const [openError, setOpenError] = useState("")
   const [code, setCode] = useState("")
@@ -37,7 +34,7 @@ export function StashHome() {
     setOpening(true)
     setOpenError("")
     try {
-      const room = await openRoomFlow(api, minutes)
+      const room = await openRoomFlow(api)
       try { sessionStorage.setItem(`rippleit_code_${room.roomId}`, formatRoomCode(room.code)) } catch {}
       router.push(roomPath(room.roomId, room.keyText))
     } catch (e) {
@@ -63,24 +60,7 @@ export function StashHome() {
     <div className="mx-auto max-w-3xl space-y-5">
       <section aria-labelledby="open-heading" className="rounded-panel bg-ripple-mint-soft p-6 md:p-8">
         <h1 id="open-heading" className="font-display text-2xl font-extrabold md:text-3xl">Open a room</h1>
-        <p className="mt-2 text-base">Everyone you invite can add and download files. When the time is up, everything is deleted.</p>
-
-        <div role="radiogroup" aria-label="How long should the room last?" className="mt-6 grid grid-cols-3 gap-3">
-          {MINUTES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={minutes === m}
-              onClick={() => setMinutes(m)}
-              className={`inline-flex h-12 items-center justify-center rounded-pill px-3 text-base font-bold transition-colors ${
-                minutes === m ? "bg-ripple-teal text-white" : "border-2 border-ripple-teal hover:bg-ripple-mint-deep/60"
-              }`}
-            >
-              {m} min
-            </button>
-          ))}
-        </div>
+        <p className="mt-2 text-base">Everyone you invite can add and download files. The room stays open for a day, or until you end it. Each file is deleted after the time its adder picks.</p>
 
         <button type="button" onClick={open} disabled={opening} className={`${pill} mt-6 w-full bg-ripple-coral hover:brightness-95`}>
           {opening ? <><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Opening…</> : "Open room"}

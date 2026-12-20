@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { formatBytes, formatClock, parseRoomHash, roomPath } from "./stashFormat.ts"
+import { FILE_MINUTES, ROOM_TTL_MS, formatBytes, formatClock, formatLong, parseRoomHash, roomPath } from "./stashFormat.ts"
 
 test("sizes read naturally", () => {
   assert.equal(formatBytes(0), "0 B")
@@ -29,4 +29,19 @@ test("the room key is read from the link fragment, and bad ones are ignored", ()
   assert.equal(parseRoomHash(`#k=${key}!`), null)
   assert.equal(parseRoomHash(`#k=${"A".repeat(44)}`), null)
   assert.equal(roomPath("room", key), `/r/room#k=${key}`)
+})
+
+test("long times read as hours and minutes", () => {
+  assert.equal(formatLong(ROOM_TTL_MS), "24h 00m")
+  assert.equal(formatLong(23 * 3600_000 + 41 * 60_000), "23h 41m")
+  assert.equal(formatLong(61 * 60_000), "1h 01m")
+  assert.equal(formatLong(12 * 60_000), "12m")
+  assert.equal(formatLong(20_000), "1m") // rounds up
+  assert.equal(formatLong(0), "<1m")
+  assert.equal(formatLong(-1), "<1m")
+})
+
+test("the allowed file timers and the room length are what the app promises", () => {
+  assert.deepEqual([...FILE_MINUTES], [5, 10, 15])
+  assert.equal(ROOM_TTL_MS, 24 * 60 * 60_000)
 })

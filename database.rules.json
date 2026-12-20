@@ -2,6 +2,9 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "dueFiles": {
+      ".indexOn": ["expiresAt"]
+    },
     "rooms": {
       ".indexOn": ["expiresAt"],
       "$roomId": {

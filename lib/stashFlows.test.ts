@@ -34,7 +34,7 @@ const file = (name: string, text: string) => new File([text], name)
 
 test("one person opens a room, another joins by code, and files and names stay readable only with the key", async () => {
   const w = world()
-  const owner = await openRoomFlow(w.apiFor("owner"), 15)
+  const owner = await openRoomFlow(w.apiFor("owner"))
   assert.equal(owner.keyText.length, 43)
 
   const joined = await joinByCodeFlow(w.apiFor("friend"), owner.code.toLowerCase())
@@ -42,8 +42,8 @@ test("one person opens a room, another joins by code, and files and names stay r
   assert.equal(joined.keyText, owner.keyText) // the code unlocked the same key the link carries
   const friendKey = await importRoomKey(joined.keyText)
 
-  await uploadFlow(w.apiFor("friend"), w.put, owner.roomId, friendKey, file("holiday plans ✈.txt", "Lisbon in May"))
-  await uploadFlow(w.apiFor("owner"), w.put, owner.roomId, owner.key, file("notes.md", "# hi"))
+  await uploadFlow(w.apiFor("friend"), w.put, owner.roomId, friendKey, file("holiday plans ✈.txt", "Lisbon in May"), 10)
+  await uploadFlow(w.apiFor("owner"), w.put, owner.roomId, owner.key, file("notes.md", "# hi"), 5)
 
   const room = await w.t.db.get<RoomRecord>(`rooms/${owner.roomId}`)
   const recs = Object.values(room!.files!)
@@ -55,13 +55,13 @@ test("one person opens a room, another joins by code, and files and names stay r
   const byName = Object.fromEntries(await Promise.all(got.map(async (g) => [g.name, await g.data.text()])))
   assert.deepEqual(byName, { "holiday plans ✈.txt": "Lisbon in May", "notes.md": "# hi" })
   // someone with the wrong key learns nothing
-  const other = (await openRoomFlow(w.apiFor("stranger"), 5)).key
+  const other = (await openRoomFlow(w.apiFor("stranger"))).key
   await assert.rejects(decryptText(other, recs[0].name))
 })
 
 test("a wrong or badly typed code fails with a clear message", async () => {
   const w = world()
-  await openRoomFlow(w.apiFor("owner"), 10)
+  await openRoomFlow(w.apiFor("owner"))
   await assert.rejects(joinByCodeFlow(w.apiFor("f"), "abc"), /8 letters and numbers/)
   await assert.rejects(joinByCodeFlow(w.apiFor("f"), "ZZZZ2345"), /No open room has that code/)
 })
@@ -74,15 +74,15 @@ test("a taken code is retried with a new one", async () => {
     if (path === "/api/rooms" && ++calls < 3) throw new ApiError(409, "That code is taken. Try again.")
     return api(path, body)
   }
-  const room = await openRoomFlow(flaky, 15)
+  const room = await openRoomFlow(flaky)
   assert.equal(calls, 3)
   assert.ok(room.roomId)
 })
 
 test("files over the in-memory limit are refused before anything is encrypted or sent", async () => {
   const w = world()
-  const owner = await openRoomFlow(w.apiFor("owner"), 15)
+  const owner = await openRoomFlow(w.apiFor("owner"))
   const big = { name: "big.bin", size: MAX_FILE_BYTES + 1 } as File
-  await assert.rejects(uploadFlow(w.apiFor("owner"), w.put, owner.roomId, owner.key, big), /over 100 MB/)
+  await assert.rejects(uploadFlow(w.apiFor("owner"), w.put, owner.roomId, owner.key, big, 5), /over 100 MB/)
   assert.equal(w.stored.size, 0)
 })

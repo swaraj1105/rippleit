@@ -11,7 +11,7 @@
 ```
 
 
-### Share files with a whole room. Encrypted in your browser, deleted when the timer ends.
+### Share files with a whole room. Encrypted in your browser, each file deleted when its timer ends.
 
 ![Next.js](https://img.shields.io/badge/Next.js-App_Router-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
@@ -25,7 +25,7 @@
 
 ## What is RippleIt?
 
-RippleIt is a one-to-many file sharing app. Someone opens a room and shares its link. Everyone who joins can add files and download the files others added. When the timer ends (15 minutes at most), the files are deleted.
+RippleIt is a one-to-many file sharing app. Someone opens a room and shares its link. Everyone who joins can add files and download the files others added. Whoever adds a file picks how long it stays (5, 10 or 15 minutes), and it is deleted when that time is up. The room stays open for a day, or until its owner ends it.
 
 > **Status: in progress.** The landing page and dashboard shell are done. Rooms, uploads and the countdown are being built, so the dashboard shows a placeholder for now.
 

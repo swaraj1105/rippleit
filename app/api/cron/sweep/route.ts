@@ -1,9 +1,9 @@
 import { realDeps, respond } from "@/lib/server/adapters"
-import { HttpError, sweepExpired } from "@/lib/server/stash"
+import { HttpError, sweepDueFiles, sweepExpired } from "@/lib/server/stash"
 
 export const runtime = "nodejs"
 
-/** Daily backstop: deletes rooms whose time is up. Vercel calls it with `Authorization: Bearer $CRON_SECRET`. */
+/** Daily backstop: deletes files and rooms whose time is up. Vercel calls it with `Authorization: Bearer $CRON_SECRET`. */
 export function GET(req: Request) {
   return respond(async () => {
     const secret = process.env.CRON_SECRET
@@ -11,7 +11,7 @@ export function GET(req: Request) {
     const d = realDeps()
     let total = 0
     for (let n = 1; n > 0 && total < 500; ) {
-      n = await sweepExpired(d, 25)
+      n = (await sweepDueFiles(d, 25)) + (await sweepExpired(d, 25))
       total += n
     }
     return { swept: total }

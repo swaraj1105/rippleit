@@ -11,7 +11,7 @@ const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree", displa
 
 export const metadata: Metadata = {
   title: "RippleIt | Share with the whole room",
-  description: "Share files with a whole room. Encrypted in your browser, deleted when the timer ends. No accounts.",
+  description: "Share files with a whole room. Encrypted in your browser, each file deleted when its timer ends. No accounts.",
   generator: "v0.app",
 }
 
