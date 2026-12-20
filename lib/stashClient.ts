@@ -36,6 +36,7 @@ export const api: Api = async (path, body) => {
 export const putFile: PutFile = async (pathname, data, encSize, onProgress) => {
   const result = await upload(pathname, data, {
     access: "public", // the bytes are already encrypted, and the address is random
+    multipart: data instanceof ReadableStream, // streams go up in 8 MB parts; small files in one request
     handleUploadUrl: "/api/blob/upload",
     clientPayload: JSON.stringify({ idToken: await idToken(), encSize }),
     contentType: "application/octet-stream",
@@ -48,6 +49,12 @@ export const getFile = async (url: string): Promise<Blob> => {
   const res = await fetch(url)
   if (!res.ok) throw new Error("That file is no longer available.")
   return res.blob()
+}
+
+export const getStream = async (url: string): Promise<ReadableStream<Uint8Array>> => {
+  const res = await fetch(url)
+  if (!res.ok || !res.body) throw new Error("That file is no longer available.")
+  return res.body
 }
 
 /** Offset between this device's clock and the server's, so the countdown matches for everyone. */

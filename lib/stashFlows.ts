@@ -16,10 +16,11 @@ import {
   unwrapKeyWithCode,
   wrapKeyWithCode,
 } from "./crypto.ts"
-import { uploadPath } from "./stashFormat.ts"
+import { LARGE_FILE_BYTES, uploadPath } from "./stashFormat.ts"
+import { decryptStream, encryptStream } from "./streamCrypto.ts"
 
-/** Files are encrypted in memory for now, so keep them modest. Bigger files come with streaming. */
-export const MAX_FILE_BYTES = 100 * 1024 ** 2
+/** The most one file can be. What the free monthly allowance lets through is lower (the server decides). */
+export const MAX_FILE_BYTES = 4 * 1024 ** 3
 
 export class ApiError extends Error {
   status: number
@@ -30,8 +31,11 @@ export class ApiError extends Error {
 }
 
 export type Api = (path: string, body?: unknown) => Promise<any>
-/** Uploads encrypted bytes to `pathname` and returns the file's address. */
-export type PutFile = (pathname: string, data: Blob, encSize: number, onProgress?: (fraction: number) => void) => Promise<string>
+/**
+ * Uploads encrypted bytes to `pathname` and returns the file's address.
+ * Small files arrive as a Blob; big ones as a stream, which the uploader sends in parts.
+ */
+export type PutFile = (pathname: string, data: Blob | ReadableStream<Uint8Array>, encSize: number, onProgress?: (fraction: number) => void) => Promise<string>
 
 export async function openRoomFlow(api: Api) {
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -65,10 +69,11 @@ export async function joinByCodeFlow(api: Api, input: string) {
 export const newFileId = () => toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(16)))
 
 export async function uploadFlow(api: Api, put: PutFile, roomId: string, key: CryptoKey, file: File, minutes: number, onProgress?: (fraction: number) => void) {
-  if (file.size > MAX_FILE_BYTES) throw new Error(`${file.name} is over 100 MB. Bigger files are coming.`)
+  if (file.size > MAX_FILE_BYTES) throw new Error(`${file.name} is over 4 GB. That is the most one file can be.`)
   const fileId = newFileId()
   const encSize = encryptedSize(file.size)
-  const sealed = await encryptBlob(key, file)
+  // Big files are encrypted a chunk at a time while they upload, so they never sit in memory whole.
+  const sealed = encSize > LARGE_FILE_BYTES ? encryptStream(key, file) : await encryptBlob(key, file)
   const url = await put(uploadPath(roomId, fileId), sealed, encSize, onProgress)
   const name = await encryptText(key, file.name)
   await api(`/api/rooms/${roomId}/files`, { fileId, name, size: file.size, encSize, url, minutes })
@@ -81,4 +86,22 @@ export type RemoteFile = { name: string; url: string; size: number; encSize: num
 export async function fetchFileFlow(key: CryptoKey, rec: RemoteFile, get: (url: string) => Promise<Blob>) {
   const [name, data] = await Promise.all([decryptText(key, rec.name), get(rec.url).then((b) => decryptBlob(key, b))])
   return { name, data }
+}
+
+/** What `streamFileFlow` writes into. fileSink.ts has the real ones. */
+export type FlowSink = { write: (chunk: Uint8Array) => Promise<void>; finish: () => Promise<void>; abort: () => Promise<void> }
+
+/**
+ * Downloads a big file and decrypts it as it arrives, writing each piece to `sink`.
+ * If anything fails (wrong key, damaged or cut-short file, lost connection) the sink is aborted so nothing half-written is kept.
+ */
+export async function streamFileFlow(key: CryptoKey, rec: RemoteFile, getStream: (url: string) => Promise<ReadableStream<Uint8Array>>, sink: FlowSink, onProgress?: (fraction: number) => void) {
+  try {
+    const source = await getStream(rec.url)
+    await decryptStream(key, source, (c) => sink.write(c), { expectedSize: rec.encSize, onProgress: (n) => onProgress?.(Math.min(1, n / rec.encSize)) })
+    await sink.finish()
+  } catch (e) {
+    await sink.abort()
+    throw e
+  }
 }
