@@ -2,13 +2,14 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { decryptText, importRoomKey } from "./crypto.ts"
-import { ApiError, MAX_FILE_BYTES, fetchFileFlow, joinByCodeFlow, openRoomFlow, uploadFlow, type Api, type PutFile } from "./stashFlows.ts"
+import { ApiError, MAX_FILE_BYTES, fetchFileFlow, streamFileFlow, joinByCodeFlow, openRoomFlow, uploadFlow, type Api, type PutFile } from "./stashFlows.ts"
 import { HttpError, createRoom, lookupByCode, registerFile, type RoomRecord } from "./server/stash.ts"
 import { setup } from "./server/testkit.ts"
 
 function world() {
   const t = setup()
   const stored = new Map<string, Blob>()
+  const streamed: boolean[] = []
   const apiFor = (uid: string): Api => async (path, body: any) => {
     try {
       if (path === "/api/rooms") return await createRoom(t.deps, { uid, limitKey: uid, ...body })
@@ -23,11 +24,12 @@ function world() {
   }
   const put: PutFile = async (pathname, data, encSize) => {
     const url = `https://store1.public.blob.vercel-storage.com/${pathname}`
-    stored.set(url, data)
+    stored.set(url, data instanceof Blob ? data : await new Response(data).blob())
+    streamed.push(!(data instanceof Blob))
     t.files.stored.set(url, encSize)
     return url
   }
-  return { t, apiFor, put, stored }
+  return { t, apiFor, put, stored, streamed }
 }
 
 const file = (name: string, text: string) => new File([text], name)
@@ -79,10 +81,62 @@ test("a taken code is retried with a new one", async () => {
   assert.ok(room.roomId)
 })
 
-test("files over the in-memory limit are refused before anything is encrypted or sent", async () => {
+test("files over 4 GB are refused before anything is encrypted or sent", async () => {
   const w = world()
   const owner = await openRoomFlow(w.apiFor("owner"))
   const big = { name: "big.bin", size: MAX_FILE_BYTES + 1 } as File
-  await assert.rejects(uploadFlow(w.apiFor("owner"), w.put, owner.roomId, owner.key, big, 5), /over 100 MB/)
+  await assert.rejects(uploadFlow(w.apiFor("owner"), w.put, owner.roomId, owner.key, big, 5), /over 4 GB/)
   assert.equal(w.stored.size, 0)
+})
+
+test("a big file goes up as a stream, a small one as a blob, and both read back the same", async () => {
+  const w = world()
+  const owner = await openRoomFlow(w.apiFor("owner"))
+  const bytes = new Uint8Array(51 * 1024 ** 2)
+  for (let i = 0; i < bytes.length; i += 4096) bytes[i] = i / 4096 % 251
+  const bigFile = new File([bytes], "big.bin")
+  await uploadFlow(w.apiFor("owner"), w.put, owner.roomId, owner.key, bigFile, 15)
+  await uploadFlow(w.apiFor("owner"), w.put, owner.roomId, owner.key, file("small.txt", "hi"), 5)
+  assert.deepEqual(w.streamed, [true, false])
+  const room = await w.t.db.get<RoomRecord>(`rooms/${owner.roomId}`)
+  const get = async (url: string) => w.stored.get(url)!
+  for (const r of Object.values(room!.files!)) {
+    assert.equal(w.stored.get(r.url)!.size, r.encSize) // the size we declared is the size that arrived
+    const { name, data } = await fetchFileFlow(owner.key, r, get)
+    if (name === "big.bin") assert.deepEqual(new Uint8Array(await data.arrayBuffer()), bytes)
+    else assert.equal(await data.text(), "hi")
+  }
+})
+
+const streamOf = (b: Blob) => b.stream() as ReadableStream<Uint8Array>
+function memSink() {
+  const out: Uint8Array[] = []
+  const log = { finished: false, aborted: false }
+  return { out, log, sink: { write: async (c: Uint8Array) => { out.push(c) }, finish: async () => { log.finished = true }, abort: async () => { log.aborted = true } } }
+}
+
+test("a big file streams down, decrypts to the original and reports progress; damage aborts the sink", async () => {
+  const w = world()
+  const owner = await openRoomFlow(w.apiFor("owner"))
+  const bytes = new Uint8Array(3 * 1024 ** 2 + 123).map((_, i) => (i * 7) % 256)
+  await uploadFlow(w.apiFor("owner"), w.put, owner.roomId, owner.key, new File([bytes], "x.bin"), 5)
+  const rec = Object.values((await w.t.db.get<RoomRecord>(`rooms/${owner.roomId}`))!.files!)[0]
+  const stored = w.stored.get(rec.url)!
+
+  const ok = memSink()
+  const seen: number[] = []
+  await streamFileFlow(owner.key, rec, async () => streamOf(stored), ok.sink, (f) => seen.push(f))
+  assert.deepEqual(new Uint8Array(await new Blob(ok.out as BlobPart[]).arrayBuffer()), bytes)
+  assert.ok(ok.log.finished && !ok.log.aborted)
+  assert.equal(seen.at(-1), 1)
+
+  const tampered = new Uint8Array(await stored.arrayBuffer())
+  tampered[2_000_000] ^= 1
+  const bad = memSink()
+  await assert.rejects(streamFileFlow(owner.key, rec, async () => streamOf(new Blob([tampered])), bad.sink))
+  assert.ok(bad.log.aborted && !bad.log.finished)
+
+  const cut = memSink()
+  await assert.rejects(streamFileFlow(owner.key, rec, async () => streamOf(stored.slice(0, stored.size - 5000)), cut.sink))
+  assert.ok(cut.log.aborted)
 })

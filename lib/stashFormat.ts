@@ -39,3 +39,14 @@ export function parseRoomHash(hash: string): string | null {
 }
 
 export const roomPath = (roomId: string, keyText: string) => `/r/${roomId}#k=${keyText}`
+
+/** Files bigger than this are encrypted and uploaded as a stream in parts, instead of in one piece in memory. */
+export const LARGE_FILE_BYTES = 50 * 1024 ** 2
+/** The storage library uploads big files in parts of this size. */
+export const UPLOAD_PART_BYTES = 8 * 1024 ** 2
+
+/**
+ * Storage "advanced operations" an upload of this size uses: one to start and one to finish a multipart upload plus one
+ * per part, or two for a single upload. The free plan allows 2,000 a month, so big uploads are rationed.
+ */
+export const opsCost = (encSize: number) => (encSize > LARGE_FILE_BYTES ? 2 + Math.ceil(encSize / UPLOAD_PART_BYTES) : 2)

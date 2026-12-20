@@ -11,7 +11,7 @@
  * Browsers never write to the database. Every change goes through a function here.
  */
 import { CODE_LENGTH, encryptedSize, normalizeRoomCode } from "../crypto.ts"
-import { FILE_MINUTES, ROOM_TTL_MS, uploadPath } from "../stashFormat.ts"
+import { FILE_MINUTES, LARGE_FILE_BYTES, ROOM_TTL_MS, opsCost, uploadPath } from "../stashFormat.ts"
 
 // --- ports -----------------------------------------------------------------
 
@@ -43,7 +43,7 @@ export const MAX_PLAIN_BYTES = 4 * 1024 ** 3
 export const MAX_ENCRYPTED_BYTES = encryptedSize(MAX_PLAIN_BYTES)
 export const MAX_FILES_PER_ROOM = 100
 export const MONTHLY_ALLOWANCE_BYTES = 10 * 1024 ** 3 // Vercel Blob Hobby: 10 GB of downloads a month
-const BIG_FILE_BYTES = 50 * 1024 ** 2
+export const MONTHLY_OPS_ALLOWANCE = 2000 // Vercel Blob Hobby: 2,000 "advanced operations" a month (uploads, parts, listing)
 const SOFT_LIMIT = 0.8
 const DEFAULT_ASSUMED_RECEIVERS = 5 // each upload is assumed to be downloaded this many times
 const LOOKUP_ATTEMPTS = 10
@@ -93,17 +93,25 @@ export function assumedReceivers(): number {
   return Number.isFinite(n) && n >= 1 ? n : DEFAULT_ASSUMED_RECEIVERS
 }
 
-/** Blocks an upload that would push this month's downloads too close to the free allowance. */
+/**
+ * Blocks an upload that would push this month's downloads or storage operations too close to the free allowances.
+ * Near the limit, big files stop first and small ones keep working.
+ */
 export async function checkMeter(d: Deps, encSize: number) {
-  const used = (await d.db.get<number>(`meter/${monthKey(d.now())}`)) ?? 0
-  const projected = used + encSize * assumedReceivers()
-  if (projected > MONTHLY_ALLOWANCE_BYTES) {
+  const month = monthKey(d.now())
+  const usedBytes = (await d.db.get<number>(`meter/${month}`)) ?? 0
+  const usedOps = (await d.db.get<number>(`meterOps/${month}`)) ?? 0
+  const bytes = usedBytes + encSize * assumedReceivers()
+  const ops = usedOps + opsCost(encSize)
+  if (bytes > MONTHLY_ALLOWANCE_BYTES || ops > MONTHLY_OPS_ALLOWANCE * 0.95) {
     throw new HttpError(503, "RippleIt has used up its free sharing for this month. Use GhostDrop for direct transfers.")
   }
-  if (projected > MONTHLY_ALLOWANCE_BYTES * SOFT_LIMIT && encSize > BIG_FILE_BYTES) {
+  if ((bytes > MONTHLY_ALLOWANCE_BYTES * SOFT_LIMIT || ops > MONTHLY_OPS_ALLOWANCE * SOFT_LIMIT) && encSize > LARGE_FILE_BYTES) {
     throw new HttpError(503, "Big files are paused for now because this month's free sharing is almost used. Smaller files still work.")
   }
 }
+
+const addOps = (d: Deps, n: number) => d.db.transact<number>(`meterOps/${monthKey(d.now())}`, (cur) => (cur ?? 0) + n)
 
 // --- rooms -----------------------------------------------------------------
 
@@ -184,6 +192,7 @@ export async function registerFile(
   await d.db.set(`rooms/${a.roomId}/files/${a.fileId}`, rec)
   await d.db.set(`dueFiles/${dueKey(a.roomId, a.fileId)}`, { expiresAt: rec.expiresAt })
   await d.db.transact<number>(`meter/${monthKey(d.now())}`, (cur) => (cur ?? 0) + a.encSize * assumedReceivers())
+  await addOps(d, opsCost(a.encSize))
   return rec
 }
 
@@ -225,6 +234,7 @@ export async function deleteRoom(d: Deps, roomId: string) {
   for (const fileId of Object.keys(room?.files ?? {})) await d.db.remove(`dueFiles/${dueKey(roomId, fileId)}`)
   await d.files.deleteUrls(Object.values(room?.files ?? {}).map((f) => f.url))
   await d.files.deletePrefix(`rooms/${roomId}/`) // also removes uploads that were never registered
+  await addOps(d, 1) // listing the room's folder counts as one operation
   const secret = await d.db.get<{ code?: string }>(`secrets/${roomId}`)
   if (secret?.code) await d.db.remove(`codes/${secret.code}`)
   await d.db.remove(`rooms/${roomId}`)

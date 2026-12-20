@@ -6,6 +6,7 @@ import {
   MAX_ENCRYPTED_BYTES,
   MAX_FILES_PER_ROOM,
   MONTHLY_ALLOWANCE_BYTES,
+  MONTHLY_OPS_ALLOWANCE,
   authorizeUpload,
   createRoom,
   endRoom,
@@ -303,4 +304,41 @@ test("asking to sweep a room that has ended is refused", async () => {
   const { roomId } = await open(t.deps)
   t.clock.t += DAY + 1000
   assert.equal(await status(sweepRoomFiles(t.deps, roomId)), 404)
+})
+
+// --- storage operations meter ----------------------------------------------
+
+test("an upload is counted in storage operations: 2 for a small file, 2 plus one per 8 MB part for a big one", async () => {
+  const t = setup()
+  const { roomId } = await open(t.deps)
+  await add(t, roomId, "a".repeat(22), 1000)
+  assert.equal(await t.db.get("meterOps/1970-01"), 2)
+  await add(t, roomId, "b".repeat(22), 100 * 1024 ** 2)
+  assert.equal(await t.db.get("meterOps/1970-01"), 2 + 2 + Math.ceil(encryptedSize(100 * 1024 ** 2) / (8 * 1024 ** 2)))
+})
+
+test("big files pause first when operations run low; small ones keep working until the hard stop", async () => {
+  const t = setup()
+  const { roomId } = await open(t.deps)
+  const path = uploadPath(roomId, "f".repeat(22))
+  const big = 200 * 1024 ** 2 // 27 operations
+  process.env.STASH_ASSUMED_RECEIVERS = "1"
+  try {
+    await t.db.set("meterOps/1970-01", MONTHLY_OPS_ALLOWANCE * 0.79)
+    assert.equal(await status(authorizeUpload(t.deps, { pathname: path, encSize: big })), 503)
+    assert.equal((await authorizeUpload(t.deps, { pathname: path, encSize: 1024 ** 2 })).roomId, roomId)
+    await t.db.set("meterOps/1970-01", MONTHLY_OPS_ALLOWANCE * 0.95)
+    assert.equal(await status(authorizeUpload(t.deps, { pathname: path, encSize: 1024 ** 2 })), 503)
+    await t.db.set("meterOps/1970-01", 100)
+    assert.equal((await authorizeUpload(t.deps, { pathname: path, encSize: big })).roomId, roomId)
+  } finally {
+    delete process.env.STASH_ASSUMED_RECEIVERS
+  }
+})
+
+test("ending a room counts one operation for listing its folder", async () => {
+  const t = setup()
+  const { roomId } = await open(t.deps)
+  await endRoom(t.deps, { uid: "owner", roomId })
+  assert.equal(await t.db.get("meterOps/1970-01"), 1)
 })

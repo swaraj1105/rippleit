@@ -32,7 +32,7 @@ export function POST(req: Request) {
           maximumSizeInBytes: encSize,
           addRandomSuffix: false,
           allowOverwrite: false,
-          validUntil: Math.min(expiresAt, Date.now() + 60 * 60_000), // no new uploads once the room has ended
+          validUntil: Math.min(expiresAt, Date.now() + 6 * 60 * 60_000), // long enough for a multi-GB upload on a slow line; never past the room
           ttlDays: 1, // backstop: storage deletes it after a day even if our cleanup never runs
           tokenPayload: JSON.stringify({ uid }),
         }

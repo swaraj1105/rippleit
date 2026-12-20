@@ -10,8 +10,10 @@ import { RippleDialog } from "@/components/RippleDialog"
 import { RoomView, type RoomFileView, type UploadView } from "@/components/RoomView"
 import { decryptText, importRoomKey } from "@/lib/crypto"
 import type { RoomRecord } from "@/lib/server/stash"
-import { api, currentUser, getFile, putFile, saveBlob, serverNow, subscribeRoom } from "@/lib/stashClient"
-import { fetchFileFlow, uploadFlow } from "@/lib/stashFlows"
+import { api, currentUser, getFile, getStream, putFile, saveBlob, serverNow, subscribeRoom } from "@/lib/stashClient"
+import { fetchFileFlow, streamFileFlow, uploadFlow } from "@/lib/stashFlows"
+import { SaveCancelled, openSink } from "@/lib/fileSink"
+import { LARGE_FILE_BYTES } from "@/lib/stashFormat"
 import { parseRoomHash, roomPath } from "@/lib/stashFormat"
 
 const panel = "mx-auto max-w-md rounded-panel bg-ripple-mint-soft p-8 text-center"
@@ -41,6 +43,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
   const [names, setNames] = useState<Record<string, string>>({})
   const [uploads, setUploads] = useState<UploadView[]>([])
   const [busyFileId, setBusyFileId] = useState<string | null>(null)
+  const [busyProgress, setBusyProgress] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null)
   const [confirmEnd, setConfirmEnd] = useState(false)
@@ -135,6 +138,17 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     const rec = roomRef.current?.files?.[id]
     if (!key || !rec) return
     if (rec.expiresAt <= serverNow()) throw new Error("expired")
+    if (rec.size > LARGE_FILE_BYTES) {
+      // Big file: decrypt it piece by piece straight to disk. The save dialog must open first, while the click still counts.
+      const sink = await openSink(names[id] ?? "file", rec.size)
+      setBusyProgress(0)
+      try {
+        await streamFileFlow(key, rec, getStream, sink, setBusyProgress)
+      } finally {
+        setBusyProgress(null)
+      }
+      return
+    }
     const { name, data } = await fetchFileFlow(key, rec, getFile)
     saveBlob(name, data)
   }
@@ -143,8 +157,10 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     setBusyFileId(id)
     try {
       await open(id)
-    } catch {
-      setNotice({ title: "Could not open that file", message: "It may have been deleted, or your connection dropped. Try again." })
+    } catch (e) {
+      if (e instanceof SaveCancelled) return
+      const tooBig = (e as Error).message.startsWith("This file is too big")
+      setNotice({ title: "Could not open that file", message: tooBig ? (e as Error).message : "It may have been deleted, your connection may have dropped, or your device may be out of space. Try again." })
     } finally {
       setBusyFileId(null)
     }
@@ -155,7 +171,8 @@ export function RoomScreen({ roomId }: { roomId: string }) {
       setBusyFileId(f.id)
       try {
         await open(f.id)
-      } catch {
+      } catch (e) {
+        if (e instanceof SaveCancelled) break
         setNotice({ title: "Could not open every file", message: `Stopped at ${f.name}. Try that one again.` })
         break
       }
@@ -244,6 +261,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
         uploads={uploads}
         isOwner={!!uid && room.ownerUid === uid}
         busyFileId={busyFileId}
+        busyProgress={busyProgress}
         copied={copied}
         onAddFiles={(chosen) => setPending(chosen)}
         onDownload={download}

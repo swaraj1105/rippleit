@@ -20,6 +20,8 @@ type RoomViewProps = {
   uploads: UploadView[]
   isOwner: boolean
   busyFileId: string | null
+  /** 0 to 1 while a big file is being saved, otherwise null */
+  busyProgress: number | null
   copied: boolean
   onAddFiles: (files: File[]) => void
   onDownload: (id: string) => void
@@ -101,7 +103,7 @@ export function RoomView(p: RoomViewProps) {
         >
           <Upload className="h-6 w-6" aria-hidden="true" />
           <span className="text-base font-bold">Add files</span>
-          <span className="text-sm">Tap to choose, or drop them here. Up to 100 MB each for now. You pick how long they stay.</span>
+          <span className="text-sm">Tap to choose, or drop them here. Up to 4 GB each. Big files can pause when the month's free sharing runs low. You pick how long they stay.</span>
           <input
             ref={input}
             type="file"
@@ -159,7 +161,7 @@ export function RoomView(p: RoomViewProps) {
                   className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-pill bg-ripple-teal px-4 text-sm font-bold text-white hover:brightness-110 disabled:opacity-50"
                 >
                   {p.busyFileId === f.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-                  <span>{p.busyFileId === f.id ? "Opening" : "Download"}</span>
+                  <span>{p.busyFileId === f.id ? (p.busyProgress === null ? "Opening" : `Saving ${Math.round(p.busyProgress * 100)}%`) : "Download"}</span>
                 </button>
               </li>
             ))}
