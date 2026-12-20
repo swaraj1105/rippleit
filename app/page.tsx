@@ -14,9 +14,9 @@ const pill =
   "inline-flex h-14 items-center justify-center whitespace-nowrap rounded-pill px-7 font-body text-base font-bold text-ripple-ink transition-colors"
 
 const steps = [
-  { title: "Open a room", text: "Pick how long it lasts, up to 15 minutes." },
+  { title: "Open a room", text: "It stays open for a day, or until you end it." },
   { title: "Share the link", text: "Anyone with it can join and add files." },
-  { title: "Everyone downloads", text: "When the timer ends, every file is deleted." },
+  { title: "Pick a timer per file", text: "5, 10 or 15 minutes, then that file is deleted." },
 ]
 
 export default function LandingPage() {
@@ -47,7 +47,7 @@ export default function LandingPage() {
               Send it. Let it ripple out.
             </h1>
             <p className="mt-6 max-w-md text-lg leading-relaxed md:text-xl">
-              Open a room, share a link, and everyone in it can add and download files. Encrypted in your browser, deleted when the timer ends, no sign-up.
+              Open a room, share a link, and everyone in it can add and download files. Encrypted in your browser, each file deleted when its timer ends, no sign-up.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href={APP} className={`${pill} bg-ripple-coral hover:brightness-95`}>
@@ -110,7 +110,7 @@ export default function LandingPage() {
       </main>
 
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 pb-10 text-sm">
-        <p>Files are encrypted in your browser and deleted when the room ends.</p>
+        <p>Files are encrypted in your browser and deleted when their timer ends.</p>
         <a
           href="https://github.com/swaraj1105/rippleit"
           target="_blank"

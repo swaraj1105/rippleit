@@ -11,7 +11,7 @@
  * Browsers never write to the database. Every change goes through a function here.
  */
 import { CODE_LENGTH, encryptedSize, normalizeRoomCode } from "../crypto.ts"
-import { uploadPath } from "../stashFormat.ts"
+import { FILE_MINUTES, ROOM_TTL_MS, uploadPath } from "../stashFormat.ts"
 
 // --- ports -----------------------------------------------------------------
 
@@ -23,6 +23,8 @@ export interface Db {
   transact<T>(path: string, fn: (current: T | null) => T): Promise<T>
   /** Ids of rooms whose expiresAt is before `now`. */
   expiredRoomIds(now: number, limit: number): Promise<string[]>
+  /** Keys ("roomId~fileId") of files whose time is up, from the /dueFiles index. */
+  expiredFileKeys(now: number, limit: number): Promise<string[]>
 }
 
 export interface Files {
@@ -37,7 +39,6 @@ export type Deps = { db: Db; files: Files; now: () => number; randomId: () => st
 
 // --- limits ----------------------------------------------------------------
 
-export const ROOM_MINUTES = [5, 10, 15] as const
 export const MAX_PLAIN_BYTES = 4 * 1024 ** 3
 export const MAX_ENCRYPTED_BYTES = encryptedSize(MAX_PLAIN_BYTES)
 export const MAX_FILES_PER_ROOM = 100
@@ -63,7 +64,7 @@ export const isId = (s: unknown): s is string => typeof s === "string" && ID_RE.
 
 // --- types -----------------------------------------------------------------
 
-export type FileRecord = { by: string; name: string; size: number; encSize: number; url: string; addedAt: number }
+export type FileRecord = { by: string; name: string; size: number; encSize: number; url: string; addedAt: number; expiresAt: number }
 export type RoomRecord = { ownerUid: string; createdAt: number; expiresAt: number; files?: Record<string, FileRecord> }
 
 // --- helpers ---------------------------------------------------------------
@@ -106,21 +107,21 @@ export async function checkMeter(d: Deps, encSize: number) {
 
 // --- rooms -----------------------------------------------------------------
 
-export async function createRoom(d: Deps, a: { uid: string; limitKey: string; minutes: number; wrappedKey: string; code: string }) {
-  if (!ROOM_MINUTES.includes(a.minutes as (typeof ROOM_MINUTES)[number])) throw new HttpError(400, "Pick 5, 10 or 15 minutes.")
+export async function createRoom(d: Deps, a: { uid: string; limitKey: string; wrappedKey: string; code: string }) {
   const code = normalizeRoomCode(a.code)
   if (!code || code.length !== CODE_LENGTH) throw new HttpError(400, "That room code is not valid.")
   if (typeof a.wrappedKey !== "string" || a.wrappedKey.length < 40 || a.wrappedKey.length > 200) throw new HttpError(400, "Missing room key.")
 
   await hit(d, `create_${a.limitKey}`, CREATE_ATTEMPTS, CREATE_WINDOW_MS)
   await sweepExpired(d, 5) // cheap housekeeping; the daily job catches whatever this misses
+  await sweepDueFiles(d, 10)
 
   const now = d.now()
   const taken = await d.db.get<{ roomId: string; expiresAt: number }>(`codes/${code}`)
   if (taken && taken.expiresAt > now) throw new HttpError(409, "That code is taken. Try again.")
 
   const roomId = d.randomId()
-  const expiresAt = now + a.minutes * 60_000
+  const expiresAt = now + ROOM_TTL_MS
   await d.db.set(`secrets/${roomId}`, { wrappedKey: a.wrappedKey, code })
   await d.db.set(`codes/${code}`, { roomId, expiresAt })
   await d.db.set(`rooms/${roomId}`, { ownerUid: a.uid, createdAt: now, expiresAt })
@@ -158,9 +159,11 @@ export async function authorizeUpload(d: Deps, a: { pathname: string; encSize: n
 /** Called after the browser has uploaded. Confirms the file really is in storage, then lists it in the room. */
 export async function registerFile(
   d: Deps,
-  a: { uid: string; roomId: string; fileId: string; name: string; size: number; encSize: number; url: string },
+  a: { uid: string; roomId: string; fileId: string; name: string; size: number; encSize: number; url: string; minutes: number },
 ) {
   const room = await activeRoom(d, a.roomId)
+  if (!FILE_MINUTES.includes(a.minutes as (typeof FILE_MINUTES)[number])) throw new HttpError(400, "Pick 5, 10 or 15 minutes.")
+  await sweepDueFiles(d, 10)
   if (!isId(a.fileId)) throw new HttpError(400, "Bad file id.")
   if (typeof a.name !== "string" || a.name.length < 10 || a.name.length > 1200) throw new HttpError(400, "Bad file name.")
   if (!Number.isInteger(a.size) || a.size < 0 || a.size > MAX_PLAIN_BYTES || encryptedSize(a.size) !== a.encSize) throw new HttpError(400, "Bad file size.")
@@ -175,16 +178,51 @@ export async function registerFile(
   const actual = await d.files.size(a.url)
   if (actual !== a.encSize) throw new HttpError(400, "The upload is missing or the wrong size.")
 
-  const rec: FileRecord = { by: a.uid, name: a.name, size: a.size, encSize: a.encSize, url: a.url, addedAt: d.now() }
+  // The clock starts now, once the upload is safely in storage.
+  const addedAt = d.now()
+  const rec: FileRecord = { by: a.uid, name: a.name, size: a.size, encSize: a.encSize, url: a.url, addedAt, expiresAt: addedAt + a.minutes * 60_000 }
   await d.db.set(`rooms/${a.roomId}/files/${a.fileId}`, rec)
+  await d.db.set(`dueFiles/${dueKey(a.roomId, a.fileId)}`, { expiresAt: rec.expiresAt })
   await d.db.transact<number>(`meter/${monthKey(d.now())}`, (cur) => (cur ?? 0) + a.encSize * assumedReceivers())
   return rec
+}
+
+// --- expiring files --------------------------------------------------------
+
+const dueKey = (roomId: string, fileId: string) => `${roomId}~${fileId}`
+
+/** Deletes one file from storage and from its room. Safe to call twice. */
+async function removeFile(d: Deps, roomId: string, fileId: string) {
+  const rec = await d.db.get<FileRecord>(`rooms/${roomId}/files/${fileId}`)
+  if (rec) await d.files.deleteUrls([rec.url])
+  await d.db.remove(`rooms/${roomId}/files/${fileId}`)
+  await d.db.remove(`dueFiles/${dueKey(roomId, fileId)}`)
+}
+
+/** Deletes files anywhere whose time is up. Returns how many. */
+export async function sweepDueFiles(d: Deps, limit = 25) {
+  const keys = await d.db.expiredFileKeys(d.now(), limit)
+  for (const k of keys) {
+    const [roomId, fileId] = k.split("~")
+    if (isId(roomId) && isId(fileId)) await removeFile(d, roomId, fileId)
+    else await d.db.remove(`dueFiles/${k}`)
+  }
+  return keys.length
+}
+
+/** Any open tab asks for this when it sees a file's time run out, so files go as soon as someone is looking. */
+export async function sweepRoomFiles(d: Deps, roomId: string) {
+  const room = await activeRoom(d, roomId)
+  const due = Object.entries(room.files ?? {}).filter(([, f]) => f.expiresAt <= d.now())
+  for (const [fileId] of due) await removeFile(d, roomId, fileId)
+  return due.length
 }
 
 // --- ending rooms ----------------------------------------------------------
 
 export async function deleteRoom(d: Deps, roomId: string) {
   const room = await d.db.get<RoomRecord>(`rooms/${roomId}`)
+  for (const fileId of Object.keys(room?.files ?? {})) await d.db.remove(`dueFiles/${dueKey(roomId, fileId)}`)
   await d.files.deleteUrls(Object.values(room?.files ?? {}).map((f) => f.url))
   await d.files.deletePrefix(`rooms/${roomId}/`) // also removes uploads that were never registered
   const secret = await d.db.get<{ code?: string }>(`secrets/${roomId}`)

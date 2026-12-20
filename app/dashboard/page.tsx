@@ -30,7 +30,7 @@ export default function DashboardPage() {
           </div>
           <p className="text-base leading-relaxed">
             RippleIt shares files with a whole room at once. Anyone in the room can add files and everyone can download them.
-            Files are encrypted in your browser before they leave your device, and everything is deleted when the room&apos;s timer ends.
+            Files are encrypted in your browser before they leave your device. The room stays open for a day, or until its owner ends it, and each file is deleted after the time its adder picks (5, 10 or 15 minutes).
           </p>
           <button onClick={() => setShowAbout(false)} className="mt-8 inline-flex h-14 w-full items-center justify-center rounded-pill bg-ripple-coral font-bold text-ripple-ink hover:brightness-95">
             Got it

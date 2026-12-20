@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Loader2 } from "lucide-react"
+import { FileTimerDialog } from "@/components/FileTimerDialog"
 import { NoticeDialog } from "@/components/NoticeDialog"
 import { RippleDialog } from "@/components/RippleDialog"
 import { RoomView, type RoomFileView, type UploadView } from "@/components/RoomView"
@@ -45,6 +46,9 @@ export function RoomScreen({ roomId }: { roomId: string }) {
   const [confirmEnd, setConfirmEnd] = useState(false)
   const [ending, setEnding] = useState(false)
   const [now, setNow] = useState(0)
+  const [pending, setPending] = useState<File[] | null>(null) // files chosen, waiting for a timer
+  const [minutes, setMinutes] = useState<number>(10)
+  const asked = useRef(new Set<string>()) // files we already asked the server to clear
   const [code, setCode] = useState<string | undefined>()
   const [link, setLink] = useState("")
   const roomRef = useRef<RoomRecord | null | undefined>(undefined)
@@ -88,25 +92,36 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     }
   }, [key, room, names])
 
+  // When a file's time runs out, any open tab asks the server to delete it from storage (with a little jitter so
+  // a room full of tabs does not all ask at the same instant).
+  useEffect(() => {
+    for (const [id, f] of Object.entries(room?.files ?? {})) {
+      if (f.expiresAt > now || asked.current.has(id)) continue
+      asked.current.add(id)
+      window.setTimeout(() => api(`/api/rooms/${roomId}/sweep`).catch(() => asked.current.delete(id)), Math.random() * 2000)
+    }
+  }, [room, now, roomId])
+
   const files: RoomFileView[] = useMemo(
     () =>
       Object.entries(room?.files ?? {})
+        .filter(([, f]) => f.expiresAt > now) // a file whose time is up disappears for everyone at once
         .sort(([, a], [, b]) => a.addedAt - b.addedAt)
-        .map(([id, f]) => ({ id, name: names[id] ?? "…", size: f.size, mine: f.by === uid })),
-    [room, names, uid],
+        .map(([id, f]) => ({ id, name: names[id] ?? "…", size: f.size, mine: f.by === uid, leftMs: f.expiresAt - now })),
+    [room, names, uid, now],
   )
 
   const patchUpload = (id: string, patch: Partial<UploadView>) =>
     setUploads((prev) => prev.map((u) => (u.id === id ? { ...u, ...patch } : u)))
 
   const addFiles = useCallback(
-    async (chosen: File[]) => {
+    async (chosen: File[], minutes: number) => {
       if (!key) return
       for (const file of chosen) {
         const id = `${Date.now()}_${Math.random().toString(36).slice(2)}`
         setUploads((prev) => [...prev, { id, name: file.name, progress: 0 }])
         try {
-          await uploadFlow(api, putFile, roomId, key, file, (p) => patchUpload(id, { progress: p }))
+          await uploadFlow(api, putFile, roomId, key, file, minutes, (p) => patchUpload(id, { progress: p }))
           setUploads((prev) => prev.filter((u) => u.id !== id)) // it now appears in the room's list
         } catch (e) {
           patchUpload(id, { error: (e as Error).message })
@@ -119,6 +134,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
   const open = async (id: string) => {
     const rec = roomRef.current?.files?.[id]
     if (!key || !rec) return
+    if (rec.expiresAt <= serverNow()) throw new Error("expired")
     const { name, data } = await fetchFileFlow(key, rec, getFile)
     saveBlob(name, data)
   }
@@ -197,6 +213,19 @@ export function RoomScreen({ roomId }: { roomId: string }) {
   return (
     <>
       {notice && <NoticeDialog title={notice.title} message={notice.message} onClose={() => setNotice(null)} />}
+      {pending && (
+        <FileTimerDialog
+          files={pending}
+          minutes={minutes}
+          onMinutes={setMinutes}
+          onCancel={() => setPending(null)}
+          onConfirm={() => {
+            const chosen = pending
+            setPending(null)
+            addFiles(chosen, minutes)
+          }}
+        />
+      )}
       {confirmEnd && (
         <RippleDialog labelledBy="end-heading" onClose={() => !ending && setConfirmEnd(false)} className="max-w-sm">
           <h2 id="end-heading" className="font-display text-2xl font-extrabold">End this room?</h2>
@@ -208,7 +237,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
         </RippleDialog>
       )}
       <RoomView
-        remainingMs={remaining}
+        roomLeftMs={remaining}
         link={link}
         code={code}
         files={files}
@@ -216,7 +245,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
         isOwner={!!uid && room.ownerUid === uid}
         busyFileId={busyFileId}
         copied={copied}
-        onAddFiles={addFiles}
+        onAddFiles={(chosen) => setPending(chosen)}
         onDownload={download}
         onDownloadAll={downloadAll}
         onShare={share}

@@ -55,6 +55,10 @@ function firebaseDb(): Db {
       const result = await db.ref(path).transaction((cur) => fn((cur ?? null) as T | null))
       return result.snapshot.val() as T
     },
+    async expiredFileKeys(now, limit) {
+      const snap = await db.ref("dueFiles").orderByChild("expiresAt").endAt(now).limitToFirst(limit).get()
+      return snap.exists() ? Object.keys(snap.val() as object) : []
+    },
     async expiredRoomIds(now, limit) {
       const snap = await db.ref("rooms").orderByChild("expiresAt").endAt(now - 1).limitToFirst(limit).get()
       return snap.exists() ? Object.keys(snap.val() as object) : []

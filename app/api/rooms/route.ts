@@ -3,7 +3,7 @@ import { createRoom } from "@/lib/server/stash"
 
 export const runtime = "nodejs"
 
-/** Opens a room. Body: { minutes, wrappedKey, code }. Needs a Firebase ID token. */
+/** Opens a room. Body: { wrappedKey, code }. Needs a Firebase ID token. */
 export function POST(req: Request) {
   return respond(async () => {
     const uid = await requireUser(req)
@@ -11,7 +11,6 @@ export function POST(req: Request) {
     return createRoom(realDeps(), {
       uid,
       limitKey: `${uid}_${ipKey(req)}`.slice(0, 80),
-      minutes: Number(b.minutes),
       wrappedKey: String(b.wrappedKey ?? ""),
       code: String(b.code ?? ""),
     })

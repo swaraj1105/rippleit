@@ -33,13 +33,13 @@ export type Api = (path: string, body?: unknown) => Promise<any>
 /** Uploads encrypted bytes to `pathname` and returns the file's address. */
 export type PutFile = (pathname: string, data: Blob, encSize: number, onProgress?: (fraction: number) => void) => Promise<string>
 
-export async function openRoomFlow(api: Api, minutes: number) {
+export async function openRoomFlow(api: Api) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const code = generateRoomCode()
     const key = await generateRoomKey()
     const wrappedKey = await wrapKeyWithCode(key, code)
     try {
-      const r = await api("/api/rooms", { minutes, wrappedKey, code })
+      const r = await api("/api/rooms", { wrappedKey, code })
       return { roomId: r.roomId as string, expiresAt: r.expiresAt as number, code, key, keyText: await exportRoomKey(key) }
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) continue // that code was taken, pick another
@@ -64,14 +64,14 @@ export async function joinByCodeFlow(api: Api, input: string) {
 
 export const newFileId = () => toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(16)))
 
-export async function uploadFlow(api: Api, put: PutFile, roomId: string, key: CryptoKey, file: File, onProgress?: (fraction: number) => void) {
+export async function uploadFlow(api: Api, put: PutFile, roomId: string, key: CryptoKey, file: File, minutes: number, onProgress?: (fraction: number) => void) {
   if (file.size > MAX_FILE_BYTES) throw new Error(`${file.name} is over 100 MB. Bigger files are coming.`)
   const fileId = newFileId()
   const encSize = encryptedSize(file.size)
   const sealed = await encryptBlob(key, file)
   const url = await put(uploadPath(roomId, fileId), sealed, encSize, onProgress)
   const name = await encryptText(key, file.name)
-  await api(`/api/rooms/${roomId}/files`, { fileId, name, size: file.size, encSize, url })
+  await api(`/api/rooms/${roomId}/files`, { fileId, name, size: file.size, encSize, url, minutes })
   return fileId
 }
 

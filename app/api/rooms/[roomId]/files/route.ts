@@ -3,7 +3,7 @@ import { registerFile } from "@/lib/server/stash"
 
 export const runtime = "nodejs"
 
-/** Lists a finished upload in the room. Body: { fileId, name, size, encSize, url }. */
+/** Lists a finished upload in the room. Body: { fileId, name, size, encSize, url, minutes }. */
 export function POST(req: Request, ctx: { params: Promise<{ roomId: string }> }) {
   return respond(async () => {
     const uid = await requireUser(req)
@@ -17,6 +17,7 @@ export function POST(req: Request, ctx: { params: Promise<{ roomId: string }> })
       size: Number(b.size),
       encSize: Number(b.encSize),
       url: String(b.url ?? ""),
+      minutes: Number(b.minutes),
     })
   })
 }

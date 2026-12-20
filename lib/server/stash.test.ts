@@ -11,16 +11,19 @@ import {
   endRoom,
   lookupByCode,
   registerFile,
+  sweepDueFiles,
   sweepExpired,
+  sweepRoomFiles,
   uploadPath,
   type Deps,
 } from "./stash.ts"
 
 import { setup } from "./testkit.ts"
 
+const DAY = 24 * 60 * 60_000
 const WRAPPED = "w".repeat(80)
 const open = (deps: Deps, over: Partial<Parameters<typeof createRoom>[1]> = {}) =>
-  createRoom(deps, { uid: "owner", limitKey: "owner", minutes: 15, wrappedKey: WRAPPED, code: generateRoomCode(), ...over })
+  createRoom(deps, { uid: "owner", limitKey: "owner", wrappedKey: WRAPPED, code: generateRoomCode(), ...over })
 const status = async (p: Promise<unknown>) => {
   try { await p } catch (e) { return (e as HttpError).status }
   return 0
@@ -29,15 +32,18 @@ const urlFor = (roomId: string, fileId: string) => `https://abc123.public.blob.v
 
 // --- rooms -----------------------------------------------------------------
 
-test("opening a room sets its end time from the chosen minutes", async () => {
+test("a room stays open for a day", async () => {
   const { deps } = setup()
-  const { expiresAt } = await open(deps, { minutes: 10 })
-  assert.equal(expiresAt, 1_000_000 + 10 * 60_000)
+  const { expiresAt } = await open(deps)
+  assert.equal(expiresAt, 1_000_000 + DAY)
 })
 
-test("only 5, 10 or 15 minutes are allowed", async () => {
-  const { deps } = setup()
-  for (const m of [0, 1, 20, 60, -5, NaN]) assert.equal(await status(open(deps, { minutes: m })), 400)
+test("a file can stay 5, 10 or 15 minutes and nothing else", async () => {
+  const t = setup()
+  const { roomId } = await open(t.deps)
+  let i = 0
+  for (const m of [0, 1, 20, 60, -5, NaN]) assert.equal(await status(add(t, roomId, `f${++i}`.padEnd(22, "x"), 10, { minutes: m })), 400)
+  for (const m of [5, 10, 15]) await add(t, roomId, `g${m}`.padEnd(22, "x"), 10, { minutes: m })
 })
 
 test("a bad code or missing key is refused", async () => {
@@ -50,7 +56,7 @@ test("a code already in use is refused, but free again once its room has ended",
   const { deps, clock } = setup()
   await open(deps, { code: "ABCD2345" })
   assert.equal(await status(open(deps, { code: "ABCD2345" })), 409)
-  clock.t += 16 * 60_000
+  clock.t += DAY + 60_000
   await open(deps, { code: "ABCD2345" })
 })
 
@@ -78,7 +84,7 @@ test("a wrong, malformed or expired code all fail the same way", async () => {
     assert.equal(e.status, 404)
     assert.equal(e.message, "No open room has that code.")
   }
-  clock.t += 16 * 60_000
+  clock.t += DAY + 60_000
   assert.equal(await status(lookupByCode(deps, { limitKeys: ["late"], code: "ABCD2345" })), 404)
 })
 
@@ -120,7 +126,7 @@ test("upload tickets: only the right path shape, size and an open room", async (
   } finally {
     delete process.env.STASH_ASSUMED_RECEIVERS
   }
-  clock.t += 16 * 60_000
+  clock.t += DAY + 60_000
   assert.equal(await status(authorizeUpload(deps, { pathname: ok, encSize: 1000 })), 404)
 })
 
@@ -128,7 +134,7 @@ const add = async (t: ReturnType<typeof setup>, roomId: string, fileId: string, 
   const encSize = encryptedSize(size)
   const url = urlFor(roomId, fileId)
   t.files.stored.set(url, encSize)
-  return registerFile(t.deps, { uid: "friend", roomId, fileId, name: "n".repeat(30), size, encSize, url, ...over })
+  return registerFile(t.deps, { uid: "friend", roomId, fileId, name: "n".repeat(30), size, encSize, url, minutes: 15, ...over })
 }
 
 test("a finished upload is listed in the room and counted by the meter", async () => {
@@ -147,10 +153,10 @@ test("registering is refused when the file is not in storage, is the wrong size,
   const { roomId } = await open(t.deps)
   const f = "a".repeat(22)
   // never uploaded
-  assert.equal(await status(registerFile(t.deps, { uid: "u", roomId, fileId: f, name: "n".repeat(30), size: 100, encSize: encryptedSize(100), url: urlFor(roomId, f) })), 400)
+  assert.equal(await status(registerFile(t.deps, { uid: "u", roomId, fileId: f, name: "n".repeat(30), size: 100, encSize: encryptedSize(100), url: urlFor(roomId, f), minutes: 15 })), 400)
   // stored size differs from what was declared
   t.files.stored.set(urlFor(roomId, f), 999)
-  assert.equal(await status(registerFile(t.deps, { uid: "u", roomId, fileId: f, name: "n".repeat(30), size: 100, encSize: encryptedSize(100), url: urlFor(roomId, f) })), 400)
+  assert.equal(await status(registerFile(t.deps, { uid: "u", roomId, fileId: f, name: "n".repeat(30), size: 100, encSize: encryptedSize(100), url: urlFor(roomId, f), minutes: 15 })), 400)
   // declared encrypted size does not match the plain size
   assert.equal(await status(add(t, roomId, "b".repeat(22), 100, { encSize: 5 })), 400)
   // a link from some other site, or another room's file
@@ -216,13 +222,85 @@ test("someone else cannot end the room", async () => {
 
 test("expired rooms are swept; open ones are left alone", async () => {
   const t = setup()
-  const old = await open(t.deps, { minutes: 5, code: "AAAA2222" })
+  const old = await open(t.deps, { code: "AAAA2222" })
   await add(t, old.roomId, "a".repeat(22), 10)
-  t.clock.t += 6 * 60_000
-  const fresh = await open(t.deps, { minutes: 15, code: "BBBB3333" }) // opening a room also sweeps lazily
+  t.clock.t += DAY + 60_000
+  const fresh = await open(t.deps, { code: "BBBB3333" }) // opening a room also sweeps lazily
   assert.equal(await t.db.get(`rooms/${old.roomId}`), null)
   assert.equal(await t.db.get("codes/AAAA2222"), null)
   assert.ok(await t.db.get(`rooms/${fresh.roomId}`))
   assert.equal(t.files.deleted.length, 1)
   assert.equal(await sweepExpired(t.deps), 0)
+})
+
+// --- file timers -----------------------------------------------------------
+
+const roomOf = async (t: ReturnType<typeof setup>, id: string) => t.db.get<{ files?: Record<string, { expiresAt: number }> }>(`rooms/${id}`)
+
+test("a file's clock starts when it is added, with the minutes its adder chose", async () => {
+  const t = setup()
+  const { roomId } = await open(t.deps)
+  t.clock.t += 5_000
+  const rec = await add(t, roomId, "a".repeat(22), 10, { minutes: 5 })
+  assert.equal(rec.expiresAt, t.clock.t + 5 * 60_000)
+  assert.deepEqual(await t.db.get(`dueFiles/${roomId}~${"a".repeat(22)}`), { expiresAt: rec.expiresAt })
+})
+
+test("each file has its own timer; the room and the other files stay", async () => {
+  const t = setup()
+  const { roomId } = await open(t.deps)
+  const short = "s".repeat(22), long = "l".repeat(22)
+  await add(t, roomId, short, 10, { minutes: 5 })
+  await add(t, roomId, long, 10, { minutes: 15 })
+  t.clock.t += 6 * 60_000
+  assert.equal(await sweepRoomFiles(t.deps, roomId), 1)
+  const room = await roomOf(t, roomId)
+  assert.deepEqual(Object.keys(room!.files!), [long])
+  assert.deepEqual(t.files.deleted, [urlFor(roomId, short)])
+  assert.equal(await t.db.get(`dueFiles/${roomId}~${short}`), null)
+  assert.ok(await t.db.get(`dueFiles/${roomId}~${long}`))
+  // nothing more is due yet, and the room still works
+  assert.equal(await sweepRoomFiles(t.deps, roomId), 0)
+  t.clock.t += 10 * 60_000
+  assert.equal(await sweepRoomFiles(t.deps, roomId), 1)
+  assert.equal((await roomOf(t, roomId))!.files, undefined)
+  await add(t, roomId, "n".repeat(22), 10) // the room is still open for new files
+})
+
+test("the global sweep deletes due files in every room", async () => {
+  const t = setup()
+  const a = await open(t.deps, { code: "AAAA2222" })
+  const b = await open(t.deps, { code: "BBBB3333", uid: "other", limitKey: "other" })
+  await add(t, a.roomId, "a".repeat(22), 10, { minutes: 5 })
+  await add(t, b.roomId, "b".repeat(22), 10, { minutes: 10 })
+  t.clock.t += 7 * 60_000
+  assert.equal(await sweepDueFiles(t.deps), 1)
+  assert.equal(t.files.deleted.length, 1)
+  t.clock.t += 5 * 60_000
+  assert.equal(await sweepDueFiles(t.deps), 1)
+  assert.equal(await sweepDueFiles(t.deps), 0)
+})
+
+test("opening a room or adding a file also clears files that are due", async () => {
+  const t = setup()
+  const a = await open(t.deps, { code: "AAAA2222" })
+  await add(t, a.roomId, "a".repeat(22), 10, { minutes: 5 })
+  t.clock.t += 6 * 60_000
+  await add(t, a.roomId, "b".repeat(22), 10, { minutes: 15 }) // lazy sweep runs first
+  assert.deepEqual(Object.keys((await roomOf(t, a.roomId))!.files!), ["b".repeat(22)])
+})
+
+test("ending a room also clears its file timers", async () => {
+  const t = setup()
+  const { roomId } = await open(t.deps)
+  await add(t, roomId, "a".repeat(22), 10)
+  await endRoom(t.deps, { uid: "owner", roomId })
+  assert.equal(await t.db.get("dueFiles"), null)
+})
+
+test("asking to sweep a room that has ended is refused", async () => {
+  const t = setup()
+  const { roomId } = await open(t.deps)
+  t.clock.t += DAY + 1000
+  assert.equal(await status(sweepRoomFiles(t.deps, roomId)), 404)
 })

@@ -17,12 +17,23 @@ export function fakeDb(): Db & { data: Map<string, unknown> } {
     const keys = path.split("/")
     const top = keys[0]
     if (keys.length === 1) return value === null ? void data.delete(top) : void data.set(top, clone(value))
-    let root = (data.get(top) ?? {}) as Record<string, unknown>
+    const root = (data.get(top) ?? {}) as Record<string, unknown>
+    const trail: Array<[Record<string, unknown>, string]> = []
     let cur = root
-    for (const k of keys.slice(1, -1)) cur = (cur[k] ??= {}) as Record<string, unknown>
-    if (value === null) delete cur[keys[keys.length - 1]]
-    else cur[keys[keys.length - 1]] = clone(value)
-    data.set(top, root)
+    for (const k of keys.slice(1, -1)) {
+      trail.push([cur, k])
+      cur = (cur[k] ??= {}) as Record<string, unknown>
+    }
+    const last = keys[keys.length - 1]
+    if (value === null) delete cur[last]
+    else cur[last] = clone(value)
+    // Like Firebase, a node with nothing in it does not exist, so tidy up empty parents.
+    for (let i = trail.length - 1; i >= 0; i--) {
+      const [parent, k] = trail[i]
+      if (Object.keys(parent[k] as object).length === 0) delete parent[k]
+    }
+    if (Object.keys(root).length === 0) data.delete(top)
+    else data.set(top, root)
   }
   return {
     data,
@@ -33,6 +44,10 @@ export function fakeDb(): Db & { data: Map<string, unknown> } {
       const next = fn(clone(read(path)) as T | null)
       write(path, next)
       return clone(next)
+    },
+    async expiredFileKeys(now, limit) {
+      const due = (data.get("dueFiles") ?? {}) as Record<string, { expiresAt: number }>
+      return Object.entries(due).filter(([, r]) => r.expiresAt <= now).map(([k]) => k).slice(0, limit)
     },
     async expiredRoomIds(now, limit) {
       const rooms = (data.get("rooms") ?? {}) as Record<string, { expiresAt: number }>

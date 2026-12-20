@@ -4,14 +4,14 @@ import { useId, useRef, useState, type DragEvent } from "react"
 import QRCode from "react-qr-code"
 import { Check, Download, Link2, Loader2, Upload, X } from "lucide-react"
 import { FileName } from "@/components/FileName"
-import { Ripples } from "@/components/Ripples"
-import { formatBytes, formatClock } from "@/lib/stashFormat"
+import { formatBytes, formatClock, formatLong } from "@/lib/stashFormat"
 
-export type RoomFileView = { id: string; name: string; size: number; mine: boolean }
+export type RoomFileView = { id: string; name: string; size: number; mine: boolean; leftMs: number }
 export type UploadView = { id: string; name: string; progress: number; error?: string }
 
 type RoomViewProps = {
-  remainingMs: number
+  /** Time until the room itself closes (a day after it opened, unless its owner ends it). */
+  roomLeftMs: number
   /** Full link including the key, for sharing. */
   link: string
   /** Shown to the person who opened the room only, e.g. ABCD-2345. */
@@ -38,7 +38,6 @@ export function RoomView(p: RoomViewProps) {
   const [dragging, setDragging] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const qrId = useId()
-  const urgent = p.remainingMs < 60_000
 
   const drop = (e: DragEvent) => {
     e.preventDefault()
@@ -49,18 +48,10 @@ export function RoomView(p: RoomViewProps) {
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6">
-      {/* Countdown */}
-      <section aria-label="Time left" className="flex flex-col items-center gap-4 rounded-panel bg-ripple-mint-soft px-6 py-8 text-center">
-        <div className="w-44 [container-type:inline-size]">
-          <Ripples state="waiting">
-            <span role="timer" aria-label={`${formatClock(p.remainingMs)} left`} className="font-display text-[19cqw] font-extrabold leading-none">
-              {formatClock(p.remainingMs)}
-            </span>
-          </Ripples>
-        </div>
-        <p className="text-base font-bold" role="status">
-          {urgent ? "Less than a minute left. Download what you need." : "Everything in this room is deleted when the timer ends."}
-        </p>
+      {/* Room */}
+      <section aria-label="Room" className="rounded-panel bg-ripple-mint-soft px-6 py-6 text-center">
+        <p className="font-display text-2xl font-extrabold">Room open for {formatLong(p.roomLeftMs)} more</p>
+        <p className="mt-1 text-base">Each file is deleted when its own timer ends.</p>
       </section>
 
       {/* Invite */}
@@ -110,7 +101,7 @@ export function RoomView(p: RoomViewProps) {
         >
           <Upload className="h-6 w-6" aria-hidden="true" />
           <span className="text-base font-bold">Add files</span>
-          <span className="text-sm">Tap to choose, or drop them here. Up to 100 MB each for now.</span>
+          <span className="text-sm">Tap to choose, or drop them here. Up to 100 MB each for now. You pick how long they stay.</span>
           <input
             ref={input}
             type="file"
@@ -158,7 +149,7 @@ export function RoomView(p: RoomViewProps) {
               <li key={f.id} className="flex items-center gap-3 rounded-field bg-ripple-mint-soft px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <FileName name={f.name} className="text-base font-bold" />
-                  <p className="text-sm">{formatBytes(f.size)}{f.mine ? " · added by you" : ""}</p>
+                  <p className={`text-sm ${f.leftMs < 60_000 ? "font-bold" : ""}`}>{formatBytes(f.size)} · {formatClock(f.leftMs)} left{f.mine ? " · yours" : ""}</p>
                 </div>
                 <button
                   type="button"
