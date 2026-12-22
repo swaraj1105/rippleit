@@ -42,11 +42,16 @@ export const roomPath = (roomId: string, keyText: string) => `/r/${roomId}#k=${k
 
 /** Files bigger than this are encrypted and uploaded as a stream in parts, instead of in one piece in memory. */
 export const LARGE_FILE_BYTES = 50 * 1024 ** 2
-/** The storage library uploads big files in parts of this size. */
-export const UPLOAD_PART_BYTES = 8 * 1024 ** 2
+/** Big files go up in parts: small ones on phones and low-memory devices, large ones on computers. */
+export const PART_BYTES_SMALL = 8 * 1024 ** 2
+export const PART_BYTES_LARGE = 32 * 1024 ** 2
+export const UPLOAD_PART_BYTES = PART_BYTES_SMALL
+/** The part sizes the server will accept being told about (anything else counts as the small size). */
+export const clampPartBytes = (n: unknown) => (n === PART_BYTES_LARGE ? PART_BYTES_LARGE : PART_BYTES_SMALL)
 
 /**
  * Storage "advanced operations" an upload of this size uses: one to start and one to finish a multipart upload plus one
- * per part, or two for a single upload. The free plan allows 2,000 a month, so big uploads are rationed.
+ * per part; small files take two.
  */
-export const opsCost = (encSize: number) => (encSize > LARGE_FILE_BYTES ? 2 + Math.ceil(encSize / UPLOAD_PART_BYTES) : 2)
+export const opsCost = (encSize: number, partBytes: number = PART_BYTES_SMALL) =>
+  encSize > LARGE_FILE_BYTES ? 2 + Math.ceil(encSize / partBytes) : 2

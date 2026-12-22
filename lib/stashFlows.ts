@@ -35,7 +35,7 @@ export type Api = (path: string, body?: unknown) => Promise<any>
  * Uploads encrypted bytes to `pathname` and returns the file's address.
  * Small files arrive as a Blob; big ones as a stream, which the uploader sends in parts.
  */
-export type PutFile = (pathname: string, data: Blob | ReadableStream<Uint8Array>, encSize: number, onProgress?: (fraction: number) => void) => Promise<string>
+export type PutFile = (pathname: string, data: Blob | ReadableStream<Uint8Array>, encSize: number, onProgress?: (fraction: number) => void) => Promise<{ url: string; partBytes?: number }>
 
 export async function openRoomFlow(api: Api) {
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -74,9 +74,9 @@ export async function uploadFlow(api: Api, put: PutFile, roomId: string, key: Cr
   const encSize = encryptedSize(file.size)
   // Big files are encrypted a chunk at a time while they upload, so they never sit in memory whole.
   const sealed = encSize > LARGE_FILE_BYTES ? encryptStream(key, file) : await encryptBlob(key, file)
-  const url = await put(uploadPath(roomId, fileId), sealed, encSize, onProgress)
+  const { url, partBytes } = await put(uploadPath(roomId, fileId), sealed, encSize, onProgress)
   const name = await encryptText(key, file.name)
-  await api(`/api/rooms/${roomId}/files`, { fileId, name, size: file.size, encSize, url, minutes })
+  await api(`/api/rooms/${roomId}/files`, { fileId, name, size: file.size, encSize, url, minutes, partBytes })
   return fileId
 }
 

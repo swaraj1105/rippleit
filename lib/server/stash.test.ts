@@ -342,3 +342,13 @@ test("ending a room counts one operation for listing its folder", async () => {
   await endRoom(t.deps, { uid: "owner", roomId })
   assert.equal(await t.db.get("meterOps/1970-01"), 1)
 })
+
+test("32 MB parts cost a quarter of the operations; an unknown part size is counted as the small one", async () => {
+  const t = setup()
+  const { roomId } = await open(t.deps)
+  const size = 400 * 1024 ** 2
+  await add(t, roomId, "c".repeat(22), size, { partBytes: 32 * 1024 ** 2 })
+  assert.equal(await t.db.get("meterOps/1970-01"), 2 + Math.ceil(encryptedSize(size) / (32 * 1024 ** 2)))
+  await add(t, roomId, "d".repeat(22), size, { partBytes: 1 }) // a made-up size cannot lower the count
+  assert.equal(await t.db.get("meterOps/1970-01"), 2 + Math.ceil(encryptedSize(size) / (32 * 1024 ** 2)) + 2 + Math.ceil(encryptedSize(size) / (8 * 1024 ** 2)))
+})
