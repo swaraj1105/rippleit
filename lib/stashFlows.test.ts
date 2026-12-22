@@ -27,7 +27,7 @@ function world() {
     stored.set(url, data instanceof Blob ? data : await new Response(data).blob())
     streamed.push(!(data instanceof Blob))
     t.files.stored.set(url, encSize)
-    return url
+    return { url, partBytes: data instanceof Blob ? undefined : 32 * 1024 ** 2 }
   }
   return { t, apiFor, put, stored, streamed }
 }

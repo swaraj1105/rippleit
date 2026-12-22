@@ -3,7 +3,9 @@
 /** Browser wiring for Stash: sign-in, calls to our API, the live room feed, uploads and saving files. */
 import { signInAnonymously } from "firebase/auth"
 import { onValue, ref } from "firebase/database"
-import { upload } from "@vercel/blob/client"
+import { completeMultipartUpload, createMultipartUpload, upload, uploadPart } from "@vercel/blob/client"
+import { uploadInParts } from "./multipart"
+import { PART_BYTES_LARGE, PART_BYTES_SMALL } from "./stashFormat"
 import { auth, db } from "./firebase"
 import { ApiError, type Api, type PutFile } from "./stashFlows"
 import type { RoomRecord } from "./server/stash"
@@ -33,16 +35,42 @@ export const api: Api = async (path, body) => {
   return json
 }
 
+/** Computers send 32 MB parts (fewer storage operations); phones and low-memory devices send 8 MB parts. */
+function pickPartBytes() {
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+  const touch = window.matchMedia?.("(pointer: coarse)").matches
+  return touch || (memory !== undefined && memory < 4) ? PART_BYTES_SMALL : PART_BYTES_LARGE
+}
+
 export const putFile: PutFile = async (pathname, data, encSize, onProgress) => {
-  const result = await upload(pathname, data, {
-    access: "public", // the bytes are already encrypted, and the address is random
-    multipart: data instanceof ReadableStream, // streams go up in 8 MB parts; small files in one request
-    handleUploadUrl: "/api/blob/upload",
-    clientPayload: JSON.stringify({ idToken: await idToken(), encSize }),
-    contentType: "application/octet-stream",
-    onUploadProgress: (p) => onProgress?.(p.percentage / 100),
-  })
-  return result.url
+  if (data instanceof Blob) {
+    const result = await upload(pathname, data, {
+      access: "public", // the bytes are already encrypted, and the address is random
+      handleUploadUrl: "/api/blob/upload",
+      clientPayload: JSON.stringify({ idToken: await idToken(), encSize }),
+      contentType: "application/octet-stream",
+      onUploadProgress: (p) => onProgress?.(p.percentage / 100),
+    })
+    return { url: result.url }
+  }
+  // Big file: a stream, sent in parts a few at a time so it never sits in memory whole.
+  const { clientToken } = (await api("/api/blob/multipart-token", { pathname, encSize })) as { clientToken: string }
+  const partBytes = pickPartBytes()
+  const options = { access: "public" as const, token: clientToken, contentType: "application/octet-stream" }
+  const started = await createMultipartUpload(pathname, options)
+  try {
+    const parts = await uploadInParts(data, {
+      partBytes,
+      concurrency: 2,
+      uploadPart: (partNumber, body) => uploadPart(pathname, body, { ...options, ...started, partNumber }),
+      onProgress: (bytes) => onProgress?.(Math.min(1, bytes / encSize)),
+    })
+    const done = await completeMultipartUpload(pathname, parts, { ...options, ...started })
+    return { url: done.url, partBytes }
+  } catch (e) {
+    if (e instanceof ApiError) throw e
+    throw new Error("The upload was interrupted. Check your connection and try again.")
+  }
 }
 
 export const getFile = async (url: string): Promise<Blob> => {

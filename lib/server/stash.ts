@@ -11,7 +11,7 @@
  * Browsers never write to the database. Every change goes through a function here.
  */
 import { CODE_LENGTH, encryptedSize, normalizeRoomCode } from "../crypto.ts"
-import { FILE_MINUTES, LARGE_FILE_BYTES, ROOM_TTL_MS, opsCost, uploadPath } from "../stashFormat.ts"
+import { FILE_MINUTES, LARGE_FILE_BYTES, ROOM_TTL_MS, clampPartBytes, opsCost, uploadPath } from "../stashFormat.ts"
 
 // --- ports -----------------------------------------------------------------
 
@@ -167,7 +167,7 @@ export async function authorizeUpload(d: Deps, a: { pathname: string; encSize: n
 /** Called after the browser has uploaded. Confirms the file really is in storage, then lists it in the room. */
 export async function registerFile(
   d: Deps,
-  a: { uid: string; roomId: string; fileId: string; name: string; size: number; encSize: number; url: string; minutes: number },
+  a: { uid: string; roomId: string; fileId: string; name: string; size: number; encSize: number; url: string; minutes: number; partBytes?: number },
 ) {
   const room = await activeRoom(d, a.roomId)
   if (!FILE_MINUTES.includes(a.minutes as (typeof FILE_MINUTES)[number])) throw new HttpError(400, "Pick 5, 10 or 15 minutes.")
@@ -192,7 +192,7 @@ export async function registerFile(
   await d.db.set(`rooms/${a.roomId}/files/${a.fileId}`, rec)
   await d.db.set(`dueFiles/${dueKey(a.roomId, a.fileId)}`, { expiresAt: rec.expiresAt })
   await d.db.transact<number>(`meter/${monthKey(d.now())}`, (cur) => (cur ?? 0) + a.encSize * assumedReceivers())
-  await addOps(d, opsCost(a.encSize))
+  await addOps(d, opsCost(a.encSize, clampPartBytes(a.partBytes)))
   return rec
 }
 
