@@ -27,16 +27,37 @@
 
 RippleIt is a one-to-many file sharing app. Someone opens a room and shares its link. Everyone who joins can add files and download the files others added. Whoever adds a file picks how long it stays (5, 10 or 15 minutes), and it is deleted when that time is up. The room stays open for a day, or until its owner ends it.
 
-> **Status: in progress.** The landing page and dashboard shell are done. Rooms, uploads and the countdown are being built, so the dashboard shows a placeholder for now.
-
-Planned:
+**Features**
 
 - No account or sign-up.
 - Join a room by link or by code.
-- Files encrypted in the browser before upload, so the storage provider only holds scrambled data.
+- Files are encrypted in the browser before upload, so the storage provider only holds scrambled data.
+- Large files are uploaded in parts with retries, so a dropped connection does not restart the whole file.
 - Free to run: Vercel Blob for files and Firebase Realtime Database for room state.
 
 For a direct transfer between two devices with nothing stored, use [GhostDrop](https://github.com/swaraj1105/ghost-drop). RippleIt links to it from the dashboard.
+
+---
+
+## How it works
+
+- Your browser makes a random key for the room. The key travels in the part of the link after `#`, and browsers never send that part to a server, so the server never sees it.
+- Each file is encrypted in the browser in 1 MiB chunks (AES-256-GCM) before it is uploaded. Vercel Blob only ever stores scrambled bytes.
+- Room state (which files exist and their timers) lives in Firebase Realtime Database. Every write goes through the server routes in `app/api`.
+- A daily job (`vercel.json`) deletes files and rooms that have expired.
+
+## Limits
+
+RippleIt is built to run on free plans, so the limits come from them:
+
+- A room lasts 24 hours and holds up to 100 files.
+- One file can be up to 4 GB, but the free monthly download allowance (10 GB on Vercel Blob Hobby) usually caps it lower. Each upload is counted as 5 downloads, and uploads stop at 80% of the allowance, so by default a single file over about 1.6 GB is refused. You can change the 5 with `STASH_ASSUMED_RECEIVERS`.
+- Vercel Blob Hobby also allows 2,000 operations a month, and every part of a large upload is one operation. Parts are 32 MB on computers and 8 MB on phones.
+- The allowances are shared by everyone using your deployment, for the whole month.
+
+## What has been tested
+
+Unit tests cover the encryption, the room rules, the timers and the monthly meters (`npm test`). Not tested yet: uploads to a real Vercel Blob store at the largest sizes, and Safari and iOS.
 
 ---
 
